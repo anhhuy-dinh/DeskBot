@@ -93,6 +93,8 @@ public:
     // From the ringing screen (LVGL context).
     void StopAlarm();
     void SnoozeAlarm();
+    // Rings now (timer finished); any task.
+    void RingNow() { ring_request_ = true; }
     void RequestWifiConfig();
     std::vector<std::string> ThemeNames() const;
 
@@ -155,6 +157,8 @@ private:
     std::atomic<uint32_t> ringing_until_{0};
     std::atomic<uint32_t> snooze_at_{0};
     std::atomic<bool> ring_started_{false};
+    std::atomic<bool> ring_request_{false};
+    std::atomic<bool> alarm_ringing_message_{false};
     uint32_t next_ring_sound_ = 0;
     // Guards settings_ and mood_, which the pet, LVGL, httpd and console tasks all touch.
     // Never take the display lock while holding it.

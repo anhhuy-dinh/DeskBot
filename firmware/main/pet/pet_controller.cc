@@ -399,8 +399,12 @@ void PetController::CheckAlarm(uint32_t now) {
     if (lt.tm_year + 1900 >= 2025) {
         std::lock_guard<std::mutex> g(state_mutex_);
         due = alarm_.Check(lt.tm_year * 1000 + lt.tm_yday, lt.tm_hour, lt.tm_min);
-        if (due) mood_.OnStimulus(Stimulus::ButtonPoke, now);  // wakes the pet up
+        if (due) {
+            mood_.OnStimulus(Stimulus::ButtonPoke, now);  // wakes the pet up
+            alarm_ringing_message_ = true;
+        }
     }
+    if (ring_request_.exchange(false)) due = true;
     uint32_t snooze = snooze_at_;
     if (snooze != 0 && static_cast<int32_t>(now - snooze) >= 0) {
         snooze_at_ = 0;
@@ -746,6 +750,7 @@ void PetController::EverySecond(uint32_t now) {
     if (ring_started_.exchange(false)) {
         dimmed_ = false;
         if (hal_.backlight) hal_.backlight->SetBrightness(brightness);
+        if (alarm_ringing_message_.exchange(false)) ui_.SetRingMessage(LV_SYMBOL_BELL "  Wake up!  " LV_SYMBOL_BELL);
         ui_.Show(Screen::Alarm);
     } else if (ringing_until_ == 0 && ui_.current() == Screen::Alarm) {
         ui_.Show(Screen::Eyes);  // stopped, snoozed or timed out

@@ -9,12 +9,13 @@
 #include <string>
 
 #include "pet_controller.h"
+#include "expressions.h"
 #include "themes.h"
 
 namespace pet {
 namespace {
 
-const char* kScreenNames[] = {"eyes", "menu", "clock", "dice", "coin", "ttt", "settime", "alarmset", "alarm"};
+const char* kScreenNames[] = {"eyes", "menu", "clock", "dice", "coin", "ttt", "settime", "alarmset", "alarm", "timer"};
 constexpr int kScreenCount = sizeof(kScreenNames) / sizeof(kScreenNames[0]);
 constexpr int kFirstYear = 2025, kYearCount = 16;
 
@@ -73,6 +74,20 @@ void PetUi::Create(lv_obj_t* parent, int width, int height, PetController* contr
     ctl_ = controller;
     // Gestures from any page bubble up to the screen. The face has its own tracker.
     lv_obj_add_event_cb(parent_, GestureCb, LV_EVENT_GESTURE, this);
+    // Drives the timer in the background (and its page when it is shown).
+    timer_tick_ = lv_timer_create([](lv_timer_t* t) {
+        static_cast<PetUi*>(lv_timer_get_user_data(t))->UpdateTimer();
+    }, 200, this);
+}
+
+bool PetUi::IsFunction(Screen s) {
+    return s == Screen::Eyes || s == Screen::Clock || s == Screen::AlarmSet || s == Screen::Timer ||
+           s == Screen::Dice || s == Screen::Coin || s == Screen::TicTacToe;
+}
+
+void PetUi::SetRingMessage(const char* text) {
+    ring_text_ = text;
+    if (ring_msg_) lv_label_set_text(ring_msg_, text);
 }
 
 void PetUi::GestureCb(lv_event_t* e) {
@@ -86,8 +101,7 @@ void PetUi::GestureCb(lv_event_t* e) {
         handled = ui->NextFunction();
         if (handled) ui->ctl_->PlaySfx(Sound::Pop);
     } else if (dir == LV_DIR_RIGHT) {
-        Screen s = ui->current_;
-        if (s == Screen::Clock || s == Screen::Dice || s == Screen::Coin || s == Screen::TicTacToe) {
+        if (IsFunction(ui->current_)) {
             ui->ctl_->CycleTheme();
             ui->ctl_->PlaySfx(Sound::Sparkle);
             handled = true;
@@ -97,7 +111,8 @@ void PetUi::GestureCb(lv_event_t* e) {
 }
 
 bool PetUi::NextFunction() {
-    static const Screen kOrder[] = {Screen::Eyes, Screen::Clock, Screen::Dice, Screen::Coin, Screen::TicTacToe};
+    static const Screen kOrder[] = {Screen::Eyes, Screen::Clock, Screen::AlarmSet, Screen::Timer,
+                                    Screen::Dice, Screen::Coin, Screen::TicTacToe};
     constexpr int n = sizeof(kOrder) / sizeof(kOrder[0]);
     for (int i = 0; i < n; ++i) {
         if (kOrder[i] == current_) {
@@ -119,7 +134,7 @@ void PetUi::SetAccent(uint32_t rgb) {
         }
     }
     ttt_busy_ = false;
-    for (lv_obj_t** page : {&menu_, &clock_, &dice_, &coin_, &ttt_, &settime_, &alarmset_, &ring_}) {
+    for (lv_obj_t** page : {&menu_, &clock_, &dice_, &coin_, &ttt_, &settime_, &alarmset_, &ring_, &timer_}) {
         if (*page) {
             lv_obj_delete_async(*page);
             *page = nullptr;
@@ -157,7 +172,7 @@ lv_obj_t* PetUi::AddBackButton(lv_obj_t* page) {
 }
 
 void PetUi::Show(Screen s) {
-    lv_obj_t* pages[] = {menu_, clock_, dice_, coin_, ttt_, settime_, alarmset_, ring_};
+    lv_obj_t* pages[] = {menu_, clock_, dice_, coin_, ttt_, settime_, alarmset_, ring_, timer_};
     for (lv_obj_t* p : pages) {
         if (p) lv_obj_add_flag(p, LV_OBJ_FLAG_HIDDEN);
     }
@@ -184,7 +199,7 @@ void PetUi::Show(Screen s) {
         case Screen::AlarmSet: {
             if (!alarmset_) BuildAlarmSet();
             auto st = ctl_->settings();
-            alarm_edit_on_ = true;  // opening the page usually means "I want an alarm"
+            alarm_edit_on_ = st.alarm_on;
             lv_roller_set_selected(alarm_hour_, st.alarm_hour, LV_ANIM_OFF);
             lv_roller_set_selected(alarm_min_, st.alarm_minute, LV_ANIM_OFF);
             UpdateAlarmToggle();
@@ -193,8 +208,13 @@ void PetUi::Show(Screen s) {
         }
         case Screen::Alarm:
             if (!ring_) BuildAlarmRing();
+            lv_label_set_text(ring_msg_, ring_text_);
             ring_ticks_ = 0;
             page = ring_;
+            break;
+        case Screen::Timer:
+            if (!timer_) BuildTimer();
+            page = timer_;
             break;
         case Screen::Dice:
             if (!dice_) BuildDice();
@@ -486,6 +506,14 @@ void PetUi::BuildAlarmSet() {
     for (int i = 0; i < 60; ++i) snprintf(b, sizeof(b), "%s%02d", i ? "\n" : "", i), mins += b;
     alarm_hour_ = MakeRoller(alarmset_, hours.c_str(), 96, -58, -40, true);
     alarm_min_ = MakeRoller(alarmset_, mins.c_str(), 96, 58, -40, true);
+    // Picking a time means "I want this alarm": switch it on.
+    for (lv_obj_t* r : {alarm_hour_, alarm_min_}) {
+        lv_obj_add_event_cb(r, [](lv_event_t* e) {
+            auto ui = From(e);
+            ui->alarm_edit_on_ = true;
+            ui->UpdateAlarmToggle();
+        }, LV_EVENT_VALUE_CHANGED, this);
+    }
     lv_obj_t* colon = lv_label_create(alarmset_);
     lv_label_set_text(colon, ":");
     lv_obj_set_style_text_font(colon, &lv_font_montserrat_28, 0);
@@ -504,10 +532,10 @@ void PetUi::BuildAlarmSet() {
         ui->ctl_->SetAlarm(ui->alarm_edit_on_, static_cast<int>(lv_roller_get_selected(ui->alarm_hour_)),
                            static_cast<int>(lv_roller_get_selected(ui->alarm_min_)));
         ui->ctl_->PlaySfx(Sound::Happy);
-        ui->Show(Screen::Menu);
+        ui->Show(Screen::Clock);  // the clock shows the bell and alarm time
     }, 130, 54);
     lv_obj_align(save, LV_ALIGN_BOTTOM_MID, -72, -40);
-    lv_obj_t* back = AddButton(alarmset_, "Back", [](lv_event_t* e) { From(e)->Show(Screen::Menu); }, 130, 54);
+    lv_obj_t* back = AddButton(alarmset_, "Face", [](lv_event_t* e) { From(e)->Show(Screen::Eyes); }, 130, 54);
     lv_obj_align(back, LV_ALIGN_BOTTOM_MID, 72, -40);
 }
 
@@ -518,9 +546,10 @@ void PetUi::BuildAlarmRing() {
     lv_obj_set_style_text_color(ring_time_, lv_color_hex(accent_), 0);
     lv_obj_align(ring_time_, LV_ALIGN_CENTER, 0, -70);
     lv_obj_t* msg = lv_label_create(ring_);
-    lv_label_set_text(msg, LV_SYMBOL_BELL "  Wake up!  " LV_SYMBOL_BELL);
+    lv_label_set_text(msg, ring_text_);
     lv_obj_set_style_text_font(msg, &lv_font_montserrat_28, 0);
     lv_obj_align(msg, LV_ALIGN_CENTER, 0, -10);
+    ring_msg_ = msg;
     lv_obj_t* stop = AddButton(ring_, "Stop", [](lv_event_t* e) {
         auto ui = From(e);
         ui->ctl_->StopAlarm();
@@ -547,6 +576,70 @@ void PetUi::BuildAlarmRing() {
         lv_label_set_text(ui->ring_time_, buf);
         lv_obj_set_style_text_opa(ui->ring_time_, (++ui->ring_ticks_ % 2) ? LV_OPA_30 : LV_OPA_COVER, 0);
     }, 500, this);
+}
+
+// ---------------------------------------------------------------- timer / stopwatch
+
+void PetUi::BuildTimer() {
+    timer_ = NewPage();
+    timer_title_ = lv_label_create(timer_);
+    lv_obj_set_style_text_color(timer_title_, lv_color_hex(accent_), 0);
+    lv_obj_align(timer_title_, LV_ALIGN_TOP_MID, 0, 60);
+
+    timer_time_ = lv_label_create(timer_);
+    lv_obj_set_style_text_font(timer_time_, &lv_font_montserrat_48, 0);
+    lv_obj_set_style_text_color(timer_time_, lv_color_white(), 0);
+    lv_obj_align(timer_time_, LV_ALIGN_CENTER, 0, -62);
+
+    auto small = [this](const char* text, int x, lv_event_cb_t cb) {
+        lv_obj_t* b = AddButton(timer_, text, cb, 112, 54);
+        lv_obj_align(b, LV_ALIGN_CENTER, x, 18);
+    };
+    small("+1 min", -118, [](lv_event_t* e) {
+        auto ui = From(e);
+        ui->timer_clock_.AddMs(60000, lv_tick_get());
+        ui->UpdateTimer();
+    });
+    small("+5 min", 0, [](lv_event_t* e) {
+        auto ui = From(e);
+        ui->timer_clock_.AddMs(5 * 60000, lv_tick_get());
+        ui->UpdateTimer();
+    });
+    small("Reset", 118, [](lv_event_t* e) {
+        auto ui = From(e);
+        ui->timer_clock_.Reset();
+        ui->UpdateTimer();
+    });
+    lv_obj_t* start = AddButton(timer_, "Start", [](lv_event_t* e) {
+        auto ui = From(e);
+        uint32_t now = lv_tick_get();
+        if (ui->timer_clock_.running()) {
+            ui->timer_clock_.Pause(now);
+        } else {
+            ui->timer_clock_.Start(now);
+            ui->ctl_->PlaySfx(Sound::Pop);
+        }
+        ui->UpdateTimer();
+    }, 190, 62);
+    lv_obj_align(start, LV_ALIGN_CENTER, 0, 100);
+    timer_start_label_ = lv_obj_get_child(start, 0);
+    UpdateTimer();
+}
+
+void PetUi::UpdateTimer() {
+    uint32_t now = lv_tick_get();
+    if (timer_clock_.CheckFinished(now)) {
+        SetRingMessage(LV_SYMBOL_BELL "  Time's up!  " LV_SYMBOL_BELL);
+        ctl_->RingNow();
+    }
+    if (!timer_ || current_ != Screen::Timer) return;
+    uint32_t s = (timer_clock_.ShownMs(now) + (timer_clock_.countdown() ? 999 : 0)) / 1000;
+    char buf[16];
+    if (s >= 3600) snprintf(buf, sizeof(buf), "%u:%02u:%02u", (unsigned)(s / 3600), (unsigned)(s / 60 % 60), (unsigned)(s % 60));
+    else snprintf(buf, sizeof(buf), "%02u:%02u", (unsigned)(s / 60), (unsigned)(s % 60));
+    lv_label_set_text(timer_time_, buf);
+    lv_label_set_text(timer_title_, timer_clock_.countdown() ? "Timer" : "Stopwatch");
+    lv_label_set_text(timer_start_label_, timer_clock_.running() ? "Pause" : "Start");
 }
 
 // ---------------------------------------------------------------- dice

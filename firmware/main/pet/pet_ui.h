@@ -9,10 +9,11 @@
 
 #include "mood.h"
 #include "tictactoe.h"
+#include "timer_clock.h"
 
 namespace pet {
 
-enum class Screen : uint8_t { Eyes, Menu, Clock, Dice, Coin, TicTacToe, SetTime, AlarmSet, Alarm };
+enum class Screen : uint8_t { Eyes, Menu, Clock, Dice, Coin, TicTacToe, SetTime, AlarmSet, Alarm, Timer };
 
 const char* ScreenName(Screen s);
 bool ScreenFromName(const std::string& name, Screen& out);
@@ -31,6 +32,8 @@ public:
     // settings pages (they ignore the swipe).
     bool NextFunction();
     void RefreshMenu();
+    // Text on the ringing screen ("Wake up!" for the alarm, "Time's up!" for the timer).
+    void SetRingMessage(const char* text);
 
 private:
     lv_obj_t* NewPage();
@@ -41,6 +44,9 @@ private:
     void BuildSetTime();
     void BuildAlarmSet();
     void BuildAlarmRing();
+    void BuildTimer();
+    void UpdateTimer();
+    static bool IsFunction(Screen s);
     void UpdateAlarmToggle();
     lv_obj_t* MakeRoller(lv_obj_t* parent, const char* options, int w, int x, int y, bool big);
     void LoadSetTime();
@@ -99,6 +105,17 @@ private:
     lv_timer_t* ring_timer_ = nullptr;
     int ring_ticks_ = 0;
     lv_obj_t* clock_alarm_ = nullptr;
+    lv_obj_t* ring_msg_ = nullptr;
+    const char* ring_text_ = "Wake up!";
+
+    // Timer / stopwatch. The state lives here (not in the page) so it keeps running while
+    // another screen is shown and survives theme changes, which rebuild the pages.
+    TimerClock timer_clock_;
+    lv_timer_t* timer_tick_ = nullptr;
+    lv_obj_t* timer_ = nullptr;
+    lv_obj_t* timer_title_ = nullptr;
+    lv_obj_t* timer_time_ = nullptr;
+    lv_obj_t* timer_start_label_ = nullptr;
 
     lv_obj_t* dice_ = nullptr;
     lv_obj_t* die_ = nullptr;

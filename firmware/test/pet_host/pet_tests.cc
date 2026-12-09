@@ -7,6 +7,7 @@
 #include "mood.h"
 #include "sfx.h"
 #include "alarm.h"
+#include "timer_clock.h"
 #include "motion_detector.h"
 #include "themes.h"
 #include "tictactoe.h"
@@ -242,7 +243,38 @@ static void TestAlarm() {
     CHECK(!a.Check(3, 7, 30));
 }
 
+static void TestTimerClock() {
+    TimerClock t;
+    // Nothing set: Start runs a stopwatch that counts up and pauses.
+    t.Start(1000);
+    CHECK(!t.countdown());
+    CHECK(t.ShownMs(4000) == 3000);
+    t.Pause(4000);
+    CHECK(t.ShownMs(9000) == 3000);
+    t.Start(10000);
+    CHECK(t.ShownMs(11000) == 4000);
+    t.Reset();
+    CHECK(t.ShownMs(12000) == 0 && !t.running());
+
+    // Minutes added: a countdown that finishes exactly once.
+    t.AddMs(60000, 0);
+    CHECK(t.countdown() && t.ShownMs(0) == 60000);
+    t.Start(0);
+    CHECK(t.ShownMs(15000) == 45000);
+    CHECK(!t.CheckFinished(59999));
+    CHECK(t.CheckFinished(60000));
+    CHECK(!t.running() && t.ShownMs(61000) == 0);
+    CHECK(!t.CheckFinished(70000));
+
+    // Adding time while running is ignored (stop first).
+    t.Reset();
+    t.Start(0);
+    t.AddMs(60000, 500);
+    CHECK(!t.countdown());
+}
+
 int main() {
+    TestTimerClock();
     TestAlarm();
     TestSfx();
     TestFaces();
