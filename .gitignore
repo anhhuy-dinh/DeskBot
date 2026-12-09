@@ -9,3 +9,24 @@ backups/
 *.pyc
 *.log
 releases/
+
+# Private notes and docs (kept locally, not published)
+/docs/
+
+# AI assistant guides, rules and state
+CLAUDE.md
+CLAUDE.local.md
+**/CLAUDE.md
+AGENTS.md
+**/AGENTS.md
+GEMINI.md
+.claude/
+.coding-friend/
+.cursor/
+.cursorrules
+.windsurfrules
+.aider*
+.github/copilot-instructions.md
+
+# Logs and local scratch
+boot.log
