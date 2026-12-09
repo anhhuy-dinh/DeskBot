@@ -128,6 +128,10 @@ void PetController::LoadSettings() {
     settings_.sleep_minutes = s.GetInt("sleep_min", settings_.sleep_minutes);
     settings_.rotation = s.GetInt("rotation", settings_.rotation);
     settings_.mouth = s.GetBool("mouth", settings_.mouth);
+    settings_.alarm_on = s.GetBool("alarm_on", settings_.alarm_on);
+    settings_.alarm_hour = s.GetInt("alarm_h", settings_.alarm_hour);
+    settings_.alarm_minute = s.GetInt("alarm_m", settings_.alarm_minute);
+    alarm_.Set(settings_.alarm_on, settings_.alarm_hour, settings_.alarm_minute);
     settings_.brightness = Settings("display").GetInt("brightness", 75);
     if (auto codec = Board::GetInstance().GetAudioCodec()) settings_.volume = codec->output_volume();
 }
@@ -360,6 +364,74 @@ void PetController::CycleSleepMinutes() {
     }
 }
 
+void PetController::SetAlarm(bool on, int hour, int minute) {
+    {
+        std::lock_guard<std::mutex> g(state_mutex_);
+        alarm_.Set(on, hour, minute);
+        settings_.alarm_on = on;
+        settings_.alarm_hour = alarm_.hour();
+        settings_.alarm_minute = alarm_.minute();
+    }
+    Settings s(kSettingsNs, true);
+    s.SetBool("alarm_on", on);
+    s.SetInt("alarm_h", alarm_.hour());
+    s.SetInt("alarm_m", alarm_.minute());
+    snooze_at_ = 0;
+    ESP_LOGI(TAG, "Alarm %s %02d:%02d", on ? "on" : "off", alarm_.hour(), alarm_.minute());
+}
+
+void PetController::StopAlarm() {
+    ringing_until_ = 0;
+    snooze_at_ = 0;
+}
+
+void PetController::SnoozeAlarm() {
+    ringing_until_ = 0;
+    snooze_at_ = NowMs() + 5 * 60 * 1000;
+}
+
+// Runs in the pet task once per second, before the display work.
+void PetController::CheckAlarm(uint32_t now) {
+    time_t t = time(nullptr);
+    struct tm lt;
+    localtime_r(&t, &lt);
+    bool due = false;
+    if (lt.tm_year + 1900 >= 2025) {
+        std::lock_guard<std::mutex> g(state_mutex_);
+        due = alarm_.Check(lt.tm_year * 1000 + lt.tm_yday, lt.tm_hour, lt.tm_min);
+        if (due) mood_.OnStimulus(Stimulus::ButtonPoke, now);  // wakes the pet up
+    }
+    uint32_t snooze = snooze_at_;
+    if (snooze != 0 && static_cast<int32_t>(now - snooze) >= 0) {
+        snooze_at_ = 0;
+        due = true;
+    }
+    if (due) {
+        ringing_until_ = now + 60000;  // ring for at most a minute
+        ring_started_ = true;
+        next_ring_sound_ = now;
+    }
+    uint32_t until = ringing_until_;
+    if (until != 0) {
+        if (static_cast<int32_t>(now - until) >= 0) {
+            ringing_until_ = 0;
+        } else if (static_cast<int32_t>(now - next_ring_sound_) >= 0) {
+            next_ring_sound_ = now + 2000;
+            // Ring even when sound effects are muted: an alarm must be heard.
+            auto codec = Board::GetInstance().GetAudioCodec();
+            if (codec && sfx_queue_) {
+                uint8_t code = static_cast<uint8_t>(Sound::Alarm);
+                xQueueSend(sfx_queue_, &code, 0);
+            }
+        }
+    }
+}
+
+bool PetController::SdUsage(uint64_t& total, uint64_t& free_bytes) const {
+    if (!sd_mounted_) return false;
+    return esp_vfs_fat_info(kSdMount, &total, &free_bytes) == ESP_OK;
+}
+
 void PetController::RequestWifiConfig() { Post({MsgKind::WifiConfig, 0, 0}); }
 
 void PetController::EnterWifiConfigNow() {
@@ -392,7 +464,7 @@ void PetController::SfxTaskEntry(void* arg) {
 }
 
 void PetController::PlaySoundNow(Sound s) {
-    if (!settings().sound) return;
+    if (!settings().sound && s != Sound::Alarm) return;
     auto codec = Board::GetInstance().GetAudioCodec();
     if (!codec) return;
     int rate = codec->output_sample_rate() > 0 ? codec->output_sample_rate() : 24000;
@@ -624,6 +696,8 @@ void PetController::EverySecond(uint32_t now) {
         brightness = settings_.brightness;
     }
 
+    CheckAlarm(now);
+
     // The phone page runs whenever we are on the home Wi-Fi (not in hotspot setup mode).
     auto& wifi = WifiManager::GetInstance();
     if (!web_.running() && static_cast<int32_t>(now - web_hold_off_until_) >= 0 && wifi.IsInitialized() &&
@@ -632,8 +706,21 @@ void PetController::EverySecond(uint32_t now) {
     }
 
     DisplayLockGuard lock(hal_.display);
+    if (ring_started_.exchange(false)) {
+        dimmed_ = false;
+        if (hal_.backlight) hal_.backlight->SetBrightness(brightness);
+        ui_.Show(Screen::Alarm);
+    } else if (ringing_until_ == 0 && ui_.current() == Screen::Alarm) {
+        ui_.Show(Screen::Eyes);  // stopped, snoozed or timed out
+    }
+    if (auto_clock_until_ != 0 && static_cast<int32_t>(now - auto_clock_until_) >= 0) {
+        auto_clock_until_ = 0;
+        if (ui_.current() == Screen::Clock) ui_.Show(Screen::Eyes);
+    }
     // Apps fall back to the face after a while without any touch (LVGL tracks input).
-    if (ui_.current() != Screen::Eyes && lv_display_get_inactive_time(nullptr) > kUiTimeoutMs) {
+    // (Not while the alarm rings or the face is peeking at the clock by itself.)
+    if (ui_.current() != Screen::Eyes && ui_.current() != Screen::Alarm && auto_clock_until_ == 0 &&
+        lv_display_get_inactive_time(nullptr) > kUiTimeoutMs) {
         ui_.Show(Screen::Eyes);
     }
     hal_.display->eyes().SetBaseExpression(base);
@@ -660,6 +747,15 @@ void PetController::IdleQuirks(Expression base, bool asleep, uint32_t now) {
     if (next_quirk_ == 0) next_quirk_ = now + 20000;
     if (static_cast<int32_t>(now - next_quirk_) < 0) return;
     next_quirk_ = now + 25000 + esp_random() % 35000;  // every 25-60 s
+    // Sometimes it shows the time for a few seconds instead of pulling a face.
+    time_t t = time(nullptr);
+    struct tm lt;
+    localtime_r(&t, &lt);
+    if (lt.tm_year + 1900 >= 2025 && esp_random() % 3 == 0) {
+        ui_.Show(Screen::Clock);
+        auto_clock_until_ = now + 8000;
+        return;
+    }
     struct Quirk {
         Expression e;
         Sound s;
@@ -718,7 +814,16 @@ std::string PetController::StatusJson() {
     cJSON_AddBoolToObject(root, "sound", st.sound);
     cJSON_AddNumberToObject(root, "sleep_minutes", st.sleep_minutes);
     cJSON_AddBoolToObject(root, "mouth", st.mouth);
+    char alarm[8];
+    snprintf(alarm, sizeof(alarm), "%02d:%02d", st.alarm_hour, st.alarm_minute);
+    cJSON_AddStringToObject(root, "alarm", st.alarm_on ? alarm : "off");
+    cJSON_AddBoolToObject(root, "ringing", ringing_until_ != 0);
     cJSON_AddBoolToObject(root, "sd", sd_mounted_);
+    uint64_t sd_total = 0, sd_free = 0;
+    if (SdUsage(sd_total, sd_free)) {
+        cJSON_AddNumberToObject(root, "sd_total_mb", static_cast<double>(sd_total / (1024 * 1024)));
+        cJSON_AddNumberToObject(root, "sd_free_mb", static_cast<double>(sd_free / (1024 * 1024)));
+    }
     cJSON_AddBoolToObject(root, "imu", imu_ && imu_->ok());
     cJSON_AddNumberToObject(root, "time", static_cast<double>(time(nullptr)));
     const float accel[3] = {imu.ax, imu.ay, imu.az};

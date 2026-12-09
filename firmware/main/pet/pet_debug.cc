@@ -12,6 +12,7 @@
 #include <esp_log.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include <esp_heap_caps.h>
 #include <esp_system.h>
 #include <esp_wifi.h>
 #include <mbedtls/base64.h>
@@ -104,6 +105,34 @@ void Handle(char* line) {
         pc.DebugImu();
     } else if (strcmp(line, "status") == 0) {
         printf("STATUS %s\n", pc.StatusJson().c_str());
+    } else if (strcmp(line, "mem") == 0) {
+        auto stat = [](const char* name, uint32_t caps) {
+            printf("MEM %-8s total=%7u free=%7u min_free=%7u largest=%7u\n", name,
+                   (unsigned)heap_caps_get_total_size(caps), (unsigned)heap_caps_get_free_size(caps),
+                   (unsigned)heap_caps_get_minimum_free_size(caps),
+                   (unsigned)heap_caps_get_largest_free_block(caps));
+        };
+        stat("internal", MALLOC_CAP_INTERNAL);
+        stat("psram", MALLOC_CAP_SPIRAM);
+        stat("dma", MALLOC_CAP_DMA);
+        uint64_t total = 0, free_bytes = 0;
+        if (pc.SdUsage(total, free_bytes)) {
+            printf("MEM sdcard   total=%llu MB free=%llu MB used=%llu MB\n", total >> 20, free_bytes >> 20,
+                   (total - free_bytes) >> 20);
+        } else {
+            printf("MEM sdcard   not mounted\n");
+        }
+    } else if (strcmp(line, "alarm") == 0) {
+        int h = 0, m = 0;
+        if (a == "off") {
+            auto st = pc.settings();
+            pc.SetAlarm(false, st.alarm_hour, st.alarm_minute);
+            pc.StopAlarm();
+        } else if (sscanf(a.c_str(), "%d:%d", &h, &m) == 2) {
+            pc.SetAlarm(true, h, m);
+        }
+        auto st = pc.settings();
+        printf("ALARM %s %02d:%02d\n", st.alarm_on ? "on" : "off", st.alarm_hour, st.alarm_minute);
     } else if (strcmp(line, "scan") == 0) {
         PrintScan();
     } else if (strcmp(line, "wifi") == 0) {

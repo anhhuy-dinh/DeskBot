@@ -7,12 +7,14 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 
+#include <atomic>
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
 
+#include "alarm.h"
 #include "expressions.h"
 #include "mood.h"
 #include "motion_detector.h"
@@ -51,6 +53,9 @@ struct PetSettings {
     int sleep_minutes = 3;  // idle minutes until asleep (bored/sleepy at 1/3 and 2/3)
     int rotation = 90;      // clockwise screen rotation; 90 suits the standard desk case
     bool mouth = true;      // draw a mouth under the eyes
+    bool alarm_on = false;
+    int alarm_hour = 7;
+    int alarm_minute = 0;
 };
 
 class PetController {
@@ -84,6 +89,10 @@ public:
     void SetMouth(bool on);
     void ToggleMouth() { SetMouth(!settings().mouth); }
     void CycleSleepMinutes();
+    void SetAlarm(bool on, int hour, int minute);
+    // From the ringing screen (LVGL context).
+    void StopAlarm();
+    void SnoozeAlarm();
     void RequestWifiConfig();
     std::vector<std::string> ThemeNames() const;
 
@@ -100,6 +109,8 @@ public:
     void DebugScreen(const std::string& name);
     void DebugImu();
     bool sd_mounted() const { return sd_mounted_; }
+    // SD card capacity and free space in bytes (false if no card).
+    bool SdUsage(uint64_t& total, uint64_t& free_bytes) const;
 
 private:
     enum class MsgKind : uint8_t { Gesture, Stimulus, Motion, Expression, Screen, Button, Sound, WifiConfig };
@@ -117,6 +128,7 @@ private:
     void PlaySoundNow(Sound s);
     static void SfxTaskEntry(void* arg);
     void IdleQuirks(Expression base, bool asleep, uint32_t now);
+    void CheckAlarm(uint32_t now);
     void EnterWifiConfigNow();
     void HandleGesture(TouchGesture g, uint32_t now);
     void HandleMotion(MotionEvent e, uint32_t now);
@@ -136,6 +148,12 @@ private:
     QueueHandle_t sfx_queue_ = nullptr;  // sounds play on their own task so the pet never stalls
     Expression last_base_ = Expression::Neutral;
     uint32_t next_quirk_ = 0;
+    uint32_t auto_clock_until_ = 0;  // the face peeks at the clock now and then
+    DailyAlarm alarm_;
+    std::atomic<uint32_t> ringing_until_{0};
+    std::atomic<uint32_t> snooze_at_{0};
+    std::atomic<bool> ring_started_{false};
+    uint32_t next_ring_sound_ = 0;
     // Guards settings_ and mood_, which the pet, LVGL, httpd and console tasks all touch.
     // Never take the display lock while holding it.
     mutable std::mutex state_mutex_;

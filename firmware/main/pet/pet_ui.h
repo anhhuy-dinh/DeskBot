@@ -12,7 +12,7 @@
 
 namespace pet {
 
-enum class Screen : uint8_t { Eyes, Menu, Clock, Dice, Coin, TicTacToe, SetTime };
+enum class Screen : uint8_t { Eyes, Menu, Clock, Dice, Coin, TicTacToe, SetTime, AlarmSet, Alarm };
 
 const char* ScreenName(Screen s);
 bool ScreenFromName(const std::string& name, Screen& out);
@@ -36,6 +36,10 @@ private:
     void BuildMenu();
     void BuildClock();
     void BuildSetTime();
+    void BuildAlarmSet();
+    void BuildAlarmRing();
+    void UpdateAlarmToggle();
+    lv_obj_t* MakeRoller(lv_obj_t* parent, const char* options, int w, int x, int y, bool big);
     void LoadSetTime();
     void SaveSetTime();
     void BuildDice();
@@ -64,6 +68,7 @@ private:
     lv_obj_t* rotate_btn_label_ = nullptr;
     lv_obj_t* mouth_btn_label_ = nullptr;
     lv_obj_t* sleep_btn_label_ = nullptr;
+    lv_obj_t* alarm_btn_label_ = nullptr;
     lv_obj_t* bright_slider_ = nullptr;
     lv_obj_t* volume_slider_ = nullptr;
 
@@ -79,6 +84,17 @@ private:
     lv_obj_t* roll_day_ = nullptr;
     lv_obj_t* roll_mon_ = nullptr;
     lv_obj_t* roll_year_ = nullptr;
+
+    lv_obj_t* alarmset_ = nullptr;
+    lv_obj_t* alarm_hour_ = nullptr;
+    lv_obj_t* alarm_min_ = nullptr;
+    lv_obj_t* alarm_toggle_label_ = nullptr;
+    bool alarm_edit_on_ = true;
+    lv_obj_t* ring_ = nullptr;
+    lv_obj_t* ring_time_ = nullptr;
+    lv_timer_t* ring_timer_ = nullptr;
+    int ring_ticks_ = 0;
+    lv_obj_t* clock_alarm_ = nullptr;
 
     lv_obj_t* dice_ = nullptr;
     lv_obj_t* die_ = nullptr;

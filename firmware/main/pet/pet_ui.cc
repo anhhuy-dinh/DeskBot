@@ -14,7 +14,7 @@
 namespace pet {
 namespace {
 
-const char* kScreenNames[] = {"eyes", "menu", "clock", "dice", "coin", "ttt", "settime"};
+const char* kScreenNames[] = {"eyes", "menu", "clock", "dice", "coin", "ttt", "settime", "alarmset", "alarm"};
 constexpr int kScreenCount = sizeof(kScreenNames) / sizeof(kScreenNames[0]);
 constexpr int kFirstYear = 2025, kYearCount = 16;
 
@@ -77,14 +77,14 @@ void PetUi::SetAccent(uint32_t rgb) {
     accent_ = rgb;
     // Pages are rebuilt with the new colour. Timers are not children of the pages, so stop
     // them first; delete pages asynchronously because we may be inside one of their events.
-    for (lv_timer_t** t : {&clock_timer_, &dice_timer_, &coin_timer_, &ttt_timer_}) {
+    for (lv_timer_t** t : {&clock_timer_, &dice_timer_, &coin_timer_, &ttt_timer_, &ring_timer_}) {
         if (*t) {
             lv_timer_delete(*t);
             *t = nullptr;
         }
     }
     ttt_busy_ = false;
-    for (lv_obj_t** page : {&menu_, &clock_, &dice_, &coin_, &ttt_, &settime_}) {
+    for (lv_obj_t** page : {&menu_, &clock_, &dice_, &coin_, &ttt_, &settime_, &alarmset_, &ring_}) {
         if (*page) {
             lv_obj_delete_async(*page);
             *page = nullptr;
@@ -122,7 +122,7 @@ lv_obj_t* PetUi::AddBackButton(lv_obj_t* page) {
 }
 
 void PetUi::Show(Screen s) {
-    lv_obj_t* pages[] = {menu_, clock_, dice_, coin_, ttt_, settime_};
+    lv_obj_t* pages[] = {menu_, clock_, dice_, coin_, ttt_, settime_, alarmset_, ring_};
     for (lv_obj_t* p : pages) {
         if (p) lv_obj_add_flag(p, LV_OBJ_FLAG_HIDDEN);
     }
@@ -145,6 +145,21 @@ void PetUi::Show(Screen s) {
             if (!settime_) BuildSetTime();
             LoadSetTime();
             page = settime_;
+            break;
+        case Screen::AlarmSet: {
+            if (!alarmset_) BuildAlarmSet();
+            auto st = ctl_->settings();
+            alarm_edit_on_ = true;  // opening the page usually means "I want an alarm"
+            lv_roller_set_selected(alarm_hour_, st.alarm_hour, LV_ANIM_OFF);
+            lv_roller_set_selected(alarm_min_, st.alarm_minute, LV_ANIM_OFF);
+            UpdateAlarmToggle();
+            page = alarmset_;
+            break;
+        }
+        case Screen::Alarm:
+            if (!ring_) BuildAlarmRing();
+            ring_ticks_ = 0;
+            page = ring_;
             break;
         case Screen::Dice:
             if (!dice_) BuildDice();
@@ -244,6 +259,9 @@ void PetUi::BuildMenu() {
     }), 0);
     AddButton(menu_, "Clock", [](lv_event_t* e) { From(e)->Show(Screen::Clock); });
     AddButton(menu_, "Set time", [](lv_event_t* e) { From(e)->Show(Screen::SetTime); });
+    alarm_btn_label_ = lv_obj_get_child(AddButton(menu_, "Alarm", [](lv_event_t* e) {
+        From(e)->Show(Screen::AlarmSet);
+    }), 0);
     AddButton(menu_, "Dice", [](lv_event_t* e) { From(e)->Show(Screen::Dice); });
     AddButton(menu_, "Coin flip", [](lv_event_t* e) { From(e)->Show(Screen::Coin); });
     AddButton(menu_, "Tic-tac-toe", [](lv_event_t* e) { From(e)->Show(Screen::TicTacToe); });
@@ -263,6 +281,9 @@ void PetUi::RefreshMenu() {
     lv_label_set_text(mouth_btn_label_, s.mouth ? "Mouth: on" : "Mouth: off");
     snprintf(buf, sizeof(buf), "Sleep after: %d min", s.sleep_minutes);
     lv_label_set_text(sleep_btn_label_, buf);
+    if (s.alarm_on) snprintf(buf, sizeof(buf), LV_SYMBOL_BELL " Alarm: %02d:%02d", s.alarm_hour, s.alarm_minute);
+    else snprintf(buf, sizeof(buf), LV_SYMBOL_BELL " Alarm: off");
+    lv_label_set_text(alarm_btn_label_, buf);
     lv_slider_set_value(bright_slider_, s.brightness, LV_ANIM_OFF);
     lv_slider_set_value(volume_slider_, s.volume, LV_ANIM_OFF);
 }
@@ -283,6 +304,9 @@ void PetUi::BuildClock() {
 
     clock_date_ = lv_label_create(clock_);
     lv_obj_align(clock_date_, LV_ALIGN_CENTER, 0, 60);
+    clock_alarm_ = lv_label_create(clock_);
+    lv_obj_set_style_text_color(clock_alarm_, lv_color_hex(0x999999), 0);
+    lv_obj_align(clock_alarm_, LV_ALIGN_CENTER, 0, -150);
     clock_batt_ = lv_label_create(clock_);
     lv_obj_set_style_text_font(clock_batt_, &lv_font_montserrat_28, 0);
     lv_obj_align(clock_batt_, LV_ALIGN_CENTER, 0, 120);
@@ -312,6 +336,14 @@ void PetUi::UpdateClock() {
     lv_obj_set_style_transform_pivot_x(clock_time_, lv_obj_get_width(clock_time_) / 2, 0);
     lv_obj_set_style_transform_pivot_y(clock_time_, lv_obj_get_height(clock_time_) / 2, 0);
 
+    auto st = ctl_->settings();
+    if (st.alarm_on) {
+        snprintf(buf, sizeof(buf), LV_SYMBOL_BELL " %02d:%02d", st.alarm_hour, st.alarm_minute);
+        lv_label_set_text(clock_alarm_, buf);
+    } else {
+        lv_label_set_text(clock_alarm_, "");
+    }
+
     int level = 0;
     bool charging = false;
     if (ctl_->Battery(level, charging)) {
@@ -322,6 +354,24 @@ void PetUi::UpdateClock() {
 
 // ---------------------------------------------------------------- set time
 
+lv_obj_t* PetUi::MakeRoller(lv_obj_t* parent, const char* options, int w, int x, int y, bool big) {
+    lv_obj_t* r = lv_roller_create(parent);
+    // Font first: the visible row count sizes the roller from the current font.
+    if (big) lv_obj_set_style_text_font(r, &lv_font_montserrat_28, 0);
+    lv_roller_set_options(r, options, LV_ROLLER_MODE_NORMAL);
+    lv_roller_set_visible_row_count(r, 3);
+    lv_obj_set_width(r, w);
+    lv_obj_set_style_bg_color(r, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(r, LV_OPA_COVER, 0);
+    lv_obj_set_style_text_color(r, lv_color_hex(0x888888), 0);
+    lv_obj_set_style_border_width(r, 0, 0);
+    lv_obj_set_style_bg_color(r, lv_color_hex(accent_), LV_PART_SELECTED);
+    lv_obj_set_style_bg_opa(r, LV_OPA_40, LV_PART_SELECTED);
+    lv_obj_set_style_text_color(r, lv_color_white(), LV_PART_SELECTED);
+    lv_obj_align(r, LV_ALIGN_CENTER, x, y);
+    return r;
+}
+
 void PetUi::BuildSetTime() {
     settime_ = NewPage();
     lv_obj_t* title = lv_label_create(settime_);
@@ -330,21 +380,7 @@ void PetUi::BuildSetTime() {
     lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 46);
 
     auto roller = [this](const char* options, int w, int x, int y, bool big) {
-        lv_obj_t* r = lv_roller_create(settime_);
-        // Font first: the visible row count sizes the roller from the current font.
-        if (big) lv_obj_set_style_text_font(r, &lv_font_montserrat_28, 0);
-        lv_roller_set_options(r, options, LV_ROLLER_MODE_NORMAL);
-        lv_roller_set_visible_row_count(r, 3);
-        lv_obj_set_width(r, w);
-        lv_obj_set_style_bg_color(r, lv_color_black(), 0);
-        lv_obj_set_style_bg_opa(r, LV_OPA_COVER, 0);
-        lv_obj_set_style_text_color(r, lv_color_hex(0x888888), 0);
-        lv_obj_set_style_border_width(r, 0, 0);
-        lv_obj_set_style_bg_color(r, lv_color_hex(accent_), LV_PART_SELECTED);
-        lv_obj_set_style_bg_opa(r, LV_OPA_40, LV_PART_SELECTED);
-        lv_obj_set_style_text_color(r, lv_color_white(), LV_PART_SELECTED);
-        lv_obj_align(r, LV_ALIGN_CENTER, x, y);
-        return r;
+        return MakeRoller(settime_, options, w, x, y, big);
     };
     // Options are built once; the largest list (minutes) is 60 * 3 chars.
     std::string hours, mins, days, years;
@@ -353,7 +389,6 @@ void PetUi::BuildSetTime() {
     for (int i = 0; i < 60; ++i) snprintf(b, sizeof(b), "%s%02d", i ? "\n" : "", i), mins += b;
     for (int i = 1; i <= 31; ++i) snprintf(b, sizeof(b), "%s%d", i > 1 ? "\n" : "", i), days += b;
     for (int i = 0; i < kYearCount; ++i) snprintf(b, sizeof(b), "%s%d", i ? "\n" : "", kFirstYear + i), years += b;
-
     roll_hour_ = roller(hours.c_str(), 96, -58, -58, true);
     roll_min_ = roller(mins.c_str(), 96, 58, -58, true);
     lv_obj_t* colon = lv_label_create(settime_);
@@ -400,6 +435,87 @@ void PetUi::SaveSetTime() {
                        static_cast<int>(lv_roller_get_selected(roll_min_)));
     ctl_->PlaySfx(Sound::Happy);
     Show(Screen::Clock);
+}
+
+// ---------------------------------------------------------------- alarm
+
+void PetUi::UpdateAlarmToggle() {
+    lv_label_set_text(alarm_toggle_label_, alarm_edit_on_ ? "Alarm: on" : "Alarm: off");
+}
+
+void PetUi::BuildAlarmSet() {
+    alarmset_ = NewPage();
+    lv_obj_t* title = lv_label_create(alarmset_);
+    lv_label_set_text(title, LV_SYMBOL_BELL " Alarm");
+    lv_obj_set_style_text_color(title, lv_color_hex(accent_), 0);
+    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 50);
+    std::string hours, mins;
+    char b[8];
+    for (int i = 0; i < 24; ++i) snprintf(b, sizeof(b), "%s%02d", i ? "\n" : "", i), hours += b;
+    for (int i = 0; i < 60; ++i) snprintf(b, sizeof(b), "%s%02d", i ? "\n" : "", i), mins += b;
+    alarm_hour_ = MakeRoller(alarmset_, hours.c_str(), 96, -58, -40, true);
+    alarm_min_ = MakeRoller(alarmset_, mins.c_str(), 96, 58, -40, true);
+    lv_obj_t* colon = lv_label_create(alarmset_);
+    lv_label_set_text(colon, ":");
+    lv_obj_set_style_text_font(colon, &lv_font_montserrat_28, 0);
+    lv_obj_align(colon, LV_ALIGN_CENTER, 0, -42);
+
+    lv_obj_t* toggle = AddButton(alarmset_, "", [](lv_event_t* e) {
+        auto ui = From(e);
+        ui->alarm_edit_on_ = !ui->alarm_edit_on_;
+        ui->UpdateAlarmToggle();
+    }, 220, 54);
+    lv_obj_align(toggle, LV_ALIGN_CENTER, 0, 78);
+    alarm_toggle_label_ = lv_obj_get_child(toggle, 0);
+
+    lv_obj_t* save = AddButton(alarmset_, "Save", [](lv_event_t* e) {
+        auto ui = From(e);
+        ui->ctl_->SetAlarm(ui->alarm_edit_on_, static_cast<int>(lv_roller_get_selected(ui->alarm_hour_)),
+                           static_cast<int>(lv_roller_get_selected(ui->alarm_min_)));
+        ui->ctl_->PlaySfx(Sound::Happy);
+        ui->Show(Screen::Menu);
+    }, 130, 54);
+    lv_obj_align(save, LV_ALIGN_BOTTOM_MID, -72, -40);
+    lv_obj_t* back = AddButton(alarmset_, "Back", [](lv_event_t* e) { From(e)->Show(Screen::Menu); }, 130, 54);
+    lv_obj_align(back, LV_ALIGN_BOTTOM_MID, 72, -40);
+}
+
+void PetUi::BuildAlarmRing() {
+    ring_ = NewPage();
+    ring_time_ = lv_label_create(ring_);
+    lv_obj_set_style_text_font(ring_time_, &lv_font_montserrat_48, 0);
+    lv_obj_set_style_text_color(ring_time_, lv_color_hex(accent_), 0);
+    lv_obj_align(ring_time_, LV_ALIGN_CENTER, 0, -70);
+    lv_obj_t* msg = lv_label_create(ring_);
+    lv_label_set_text(msg, LV_SYMBOL_BELL "  Wake up!  " LV_SYMBOL_BELL);
+    lv_obj_set_style_text_font(msg, &lv_font_montserrat_28, 0);
+    lv_obj_align(msg, LV_ALIGN_CENTER, 0, -10);
+    lv_obj_t* stop = AddButton(ring_, "Stop", [](lv_event_t* e) {
+        auto ui = From(e);
+        ui->ctl_->StopAlarm();
+        ui->Show(Screen::Eyes);
+        ui->ctl_->PostExpression(Expression::Joy, 1500);
+    }, 160, 64);
+    lv_obj_align(stop, LV_ALIGN_CENTER, -88, 80);
+    lv_obj_t* snooze = AddButton(ring_, "Snooze", [](lv_event_t* e) {
+        auto ui = From(e);
+        ui->ctl_->SnoozeAlarm();
+        ui->Show(Screen::Eyes);
+        ui->ctl_->PostExpression(Expression::Sleepy, 2000);
+    }, 160, 64);
+    lv_obj_align(snooze, LV_ALIGN_CENTER, 88, 80);
+    // Blink the time while ringing.
+    ring_timer_ = lv_timer_create([](lv_timer_t* t) {
+        auto ui = static_cast<PetUi*>(lv_timer_get_user_data(t));
+        if (ui->current_ != Screen::Alarm) return;
+        time_t now = time(nullptr);
+        struct tm lt;
+        localtime_r(&now, &lt);
+        char buf[8];
+        strftime(buf, sizeof(buf), "%H:%M", &lt);
+        lv_label_set_text(ui->ring_time_, buf);
+        lv_obj_set_style_text_opa(ui->ring_time_, (++ui->ring_ticks_ % 2) ? LV_OPA_30 : LV_OPA_COVER, 0);
+    }, 500, this);
 }
 
 // ---------------------------------------------------------------- dice

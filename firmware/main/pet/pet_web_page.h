@@ -68,7 +68,7 @@ function show(s){
  $('name').textContent=s.name;$('mood').textContent=s.asleep?'sleeping… zzz':'feeling '+s.mood;
  $('s_expr').textContent=s.expression;$('s_mood').textContent=s.mood;$('s_happy').textContent=Math.round(s.happiness*100)+'%';
  $('s_batt').textContent=(s.battery<0?'–':s.battery+'%')+(s.charging?' ⚡':'');$('s_idle').textContent=s.idle_s+' s';
- $('s_sd').textContent=s.sd?'yes':'no';
+ $('s_sd').textContent=s.sd?(s.sd_free_mb!=null?(s.sd_free_mb/1024).toFixed(1)+' of '+(s.sd_total_mb/1024).toFixed(1)+' GB free':'yes'):'no';
  if(!editing){$('brightness').value=s.brightness;$('volume').value=s.volume;$('sound').checked=s.sound;
   $('sleep_minutes').value=s.sleep_minutes;$('rotation').value=s.rotation;$('theme').value=s.theme;if(document.activeElement!==$('nm'))$('nm').value=s.name;}
  $('clk').textContent=s.time>1.6e9?new Date(s.time*1000).toLocaleString():'not set';

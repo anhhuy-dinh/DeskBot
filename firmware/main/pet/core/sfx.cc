@@ -136,6 +136,16 @@ std::vector<int16_t> SynthesizeSfx(Sound s, int rate, uint32_t seed) {
             syn.Add({25, 1, 1, Wave::Noise, 0.6f});
             syn.Add({150, 260, 90, Wave::Sine, 1.0f}, p);
             break;
+        case Sound::Alarm:  // cheerful wake-up ditty, repeated by the caller
+            for (float f : {1047.0f, 1319.0f, 1568.0f, 2093.0f}) {
+                syn.Add({90, f, f, Wave::Square, 0.8f});
+                syn.Add(Rest(30));
+            }
+            syn.Add({90, 1568, 1568, Wave::Square, 0.8f});
+            syn.Add(Rest(30));
+            syn.Add({260, 2093, 2093, Wave::Square, 0.8f, 7, 0.01f});
+            syn.Add(Rest(250));
+            break;
         case Sound::Sparkle:  // twinkly bells
             for (float f : {1760.0f, 2093.0f, 2637.0f, 3136.0f}) syn.Add({55, f, f, Wave::Triangle, 0.45f}, p);
             break;

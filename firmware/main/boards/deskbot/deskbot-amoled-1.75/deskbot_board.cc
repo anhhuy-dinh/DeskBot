@@ -7,6 +7,8 @@
 #include <esp_lcd_panel_vendor.h>
 #include <esp_lcd_touch_cst9217.h>
 #include <esp_log.h>
+#include <esp_rom_sys.h>
+#include <driver/gpio.h>
 #include <esp_lvgl_port.h>
 #include <lvgl.h>
 
@@ -90,7 +92,44 @@ private:
     AmoledBacklight* backlight_ = nullptr;
     esp_io_expander_handle_t io_expander_ = nullptr;
 
+    // A chip can be left mid-transfer by a reset (e.g. while flashing) and hold SDA low, which
+    // makes every device on the bus fail until power is removed. Clock SCL until it lets go,
+    // then send a STOP (standard I2C bus recovery).
+    static void RecoverI2cBus() {
+        gpio_config_t io = {};
+        io.pin_bit_mask = (1ULL << BOARD_I2C_SDA_PIN) | (1ULL << BOARD_I2C_SCL_PIN);
+        io.mode = GPIO_MODE_INPUT_OUTPUT_OD;
+        io.pull_up_en = GPIO_PULLUP_ENABLE;
+        gpio_config(&io);
+        gpio_set_level(BOARD_I2C_SDA_PIN, 1);
+        gpio_set_level(BOARD_I2C_SCL_PIN, 1);
+        esp_rom_delay_us(10);
+        if (gpio_get_level(BOARD_I2C_SDA_PIN) == 1) {
+            gpio_reset_pin(BOARD_I2C_SDA_PIN);
+            gpio_reset_pin(BOARD_I2C_SCL_PIN);
+            return;
+        }
+        ESP_LOGW(TAG, "I2C SDA stuck low, recovering bus");
+        for (int i = 0; i < 18 && gpio_get_level(BOARD_I2C_SDA_PIN) == 0; ++i) {
+            gpio_set_level(BOARD_I2C_SCL_PIN, 0);
+            esp_rom_delay_us(10);
+            gpio_set_level(BOARD_I2C_SCL_PIN, 1);
+            esp_rom_delay_us(10);
+        }
+        gpio_set_level(BOARD_I2C_SDA_PIN, 0);  // STOP: SDA rises while SCL is high
+        esp_rom_delay_us(10);
+        gpio_set_level(BOARD_I2C_SCL_PIN, 1);
+        esp_rom_delay_us(10);
+        gpio_set_level(BOARD_I2C_SDA_PIN, 1);
+        esp_rom_delay_us(10);
+        ESP_LOGW(TAG, "I2C SDA now %d%s", gpio_get_level(BOARD_I2C_SDA_PIN),
+                 gpio_get_level(BOARD_I2C_SDA_PIN) ? "" : " (a chip is stuck: remove USB and battery power)");
+        gpio_reset_pin(BOARD_I2C_SDA_PIN);
+        gpio_reset_pin(BOARD_I2C_SCL_PIN);
+    }
+
     void InitializeI2c() {
+        RecoverI2cBus();
         i2c_master_bus_config_t cfg = {
             .i2c_port = I2C_NUM_0,
             .sda_io_num = BOARD_I2C_SDA_PIN,

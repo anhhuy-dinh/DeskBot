@@ -6,6 +6,7 @@
 #include "expressions.h"
 #include "mood.h"
 #include "sfx.h"
+#include "alarm.h"
 #include "motion_detector.h"
 #include "themes.h"
 #include "tictactoe.h"
@@ -184,7 +185,7 @@ static void TestMood() {
 
 static void TestSfx() {
     // Every sound renders, stays inside 16-bit range without hard clipping, and is short.
-    for (int i = 1; i <= static_cast<int>(Sound::Sparkle); ++i) {
+    for (int i = 1; i <= static_cast<int>(Sound::Alarm); ++i) {
         auto pcm = SynthesizeSfx(static_cast<Sound>(i), 24000, 7);
         CHECK(!pcm.empty());
         CHECK(pcm.size() < 24000 * 2);  // under 2 s
@@ -205,7 +206,21 @@ static void TestFaces() {
     CHECK(mid.curve > a.curve && mid.curve < b.curve);
 }
 
+static void TestAlarm() {
+    DailyAlarm a;
+    CHECK(!a.Check(1, 7, 0));  // off by default
+    a.Set(true, 7, 30);
+    CHECK(!a.Check(1, 7, 29));
+    CHECK(a.Check(1, 7, 30));   // rings at the minute
+    CHECK(!a.Check(1, 7, 30));  // once per day, not every second of that minute
+    CHECK(!a.Check(1, 7, 31));
+    CHECK(a.Check(2, 7, 30));   // again the next day
+    a.Set(false, 7, 30);
+    CHECK(!a.Check(3, 7, 30));
+}
+
 int main() {
+    TestAlarm();
     TestSfx();
     TestFaces();
     TestTicTacToeUnbeatable();

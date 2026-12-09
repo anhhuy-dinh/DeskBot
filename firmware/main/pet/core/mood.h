@@ -28,7 +28,7 @@ enum class Stimulus : uint8_t {
 
 enum class Sound : uint8_t {
     None, Pop, Happy, Alert, Dizzy, Sad,
-    Boing, Giggle, SlideUp, SlideDown, Raspberry, Chirp, Wobble, Yawn, Bonk, Sparkle,
+    Boing, Giggle, SlideUp, SlideDown, Raspberry, Chirp, Wobble, Yawn, Bonk, Sparkle, Alarm,
 };
 
 struct Reaction {
