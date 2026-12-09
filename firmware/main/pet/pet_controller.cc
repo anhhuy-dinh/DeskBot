@@ -38,6 +38,7 @@ constexpr const char* kSdMount = "/sdcard";
 constexpr uint32_t kTickMs = 20;           // IMU / main loop period
 constexpr uint32_t kUiTimeoutMs = 90000;   // apps fall back to the face when untouched
 constexpr int kSleepBrightness = 6;
+constexpr uint32_t kWebHoldOffMs = 20000;  // keep the page server off while Wi-Fi setup starts
 
 void ApplyTz(int tz_offset_min) {
     // POSIX TZ offsets are inverted: UTC+7 is "UTC-7".
@@ -53,6 +54,11 @@ void ApplyTz(int tz_offset_min) {
 PetController& PetController::GetInstance() {
     static PetController instance;
     return instance;
+}
+
+PetSettings PetController::settings() const {
+    std::lock_guard<std::mutex> g(state_mutex_);
+    return settings_;
 }
 
 uint32_t PetController::NowMs() { return static_cast<uint32_t>(esp_timer_get_time() / 1000); }
@@ -85,8 +91,11 @@ void PetController::Start(const PetHal& hal) {
     imu_ = std::make_unique<Qmi8658>(hal_.i2c_bus, hal_.imu_addr);
     if (!imu_->Init()) ESP_LOGW(TAG, "IMU not available; motion reactions disabled");
 
-    mood_.SetConfig(MoodConfigFor(settings_.sleep_minutes));
-    mood_.OnStimulus(Stimulus::ButtonPoke, NowMs());  // start awake
+    {
+        std::lock_guard<std::mutex> g(state_mutex_);
+        mood_.SetConfig(MoodConfigFor(settings_.sleep_minutes));
+        mood_.OnStimulus(Stimulus::ButtonPoke, NowMs());  // start awake
+    }
 
     hal_.display->SetRotationCw(settings_.rotation);
     {
@@ -211,8 +220,11 @@ void PetController::CycleTheme() {
 bool PetController::SetThemeByName(const std::string& name, bool persist) {
     for (size_t i = 0; i < themes_.size(); ++i) {
         if (themes_[i].name != name) continue;
-        theme_index_ = static_cast<int>(i);
-        settings_.theme = name;
+        {
+            std::lock_guard<std::mutex> g(state_mutex_);
+            theme_index_ = static_cast<int>(i);
+            settings_.theme = name;
+        }
         if (persist) Settings(kSettingsNs, true).SetString("theme", name);
         if (hal_.display) {
             DisplayLockGuard lock(hal_.display);
@@ -226,21 +238,30 @@ bool PetController::SetThemeByName(const std::string& name, bool persist) {
 
 void PetController::SetBrightness(int value, bool persist) {
     value = std::max(5, std::min(100, value));
-    settings_.brightness = value;
+    {
+        std::lock_guard<std::mutex> g(state_mutex_);
+        settings_.brightness = value;
+    }
     dimmed_ = false;
     if (hal_.backlight) hal_.backlight->SetBrightness(value, persist);
 }
 
 void PetController::SetVolume(int value, bool persist) {
     value = std::max(0, std::min(100, value));
-    settings_.volume = value;
+    {
+        std::lock_guard<std::mutex> g(state_mutex_);
+        settings_.volume = value;
+    }
     if (!persist) return;  // only touch the codec/NVS when the slider is released
     if (auto codec = Board::GetInstance().GetAudioCodec()) codec->SetOutputVolume(value);
     PlaySfx(Sound::Pop);
 }
 
 void PetController::SetSound(bool on) {
-    settings_.sound = on;
+    {
+        std::lock_guard<std::mutex> g(state_mutex_);
+        settings_.sound = on;
+    }
     Settings(kSettingsNs, true).SetBool("sound", on);
     if (hal_.display) {
         DisplayLockGuard lock(hal_.display);
@@ -250,20 +271,29 @@ void PetController::SetSound(bool on) {
 
 void PetController::SetName(const std::string& name) {
     if (name.empty() || name.size() > 24) return;
-    settings_.name = name;
+    {
+        std::lock_guard<std::mutex> g(state_mutex_);
+        settings_.name = name;
+    }
     Settings(kSettingsNs, true).SetString("name", name);
 }
 
 void PetController::SetSleepMinutes(int minutes) {
     minutes = std::max(1, std::min(120, minutes));
-    settings_.sleep_minutes = minutes;
+    {
+        std::lock_guard<std::mutex> g(state_mutex_);
+        settings_.sleep_minutes = minutes;
+        mood_.SetConfig(MoodConfigFor(minutes));
+    }
     Settings(kSettingsNs, true).SetInt("sleep_min", minutes);
-    mood_.SetConfig(MoodConfigFor(minutes));
 }
 
 void PetController::SetRotation(int degrees_cw) {
     degrees_cw = ((degrees_cw % 360) + 360) % 360 / 90 * 90;
-    settings_.rotation = degrees_cw;
+    {
+        std::lock_guard<std::mutex> g(state_mutex_);
+        settings_.rotation = degrees_cw;
+    }
     Settings(kSettingsNs, true).SetInt("rotation", degrees_cw);
     if (hal_.display) {
         hal_.display->SetRotationCw(degrees_cw);
@@ -281,7 +311,13 @@ void PetController::SetTime(int64_t epoch_s, int tz_offset_min) {
     ESP_LOGI(TAG, "Time set (tz %+d min)", tz_offset_min);
 }
 
-void PetController::RequestWifiConfig() {
+void PetController::RequestWifiConfig() { Post({MsgKind::WifiConfig, 0, 0}); }
+
+void PetController::EnterWifiConfigNow() {
+    // xiaozhi's setup portal needs port 80: stop the phone page first (from the pet task,
+    // never while holding the display lock, because httpd_stop waits for running handlers).
+    web_hold_off_until_ = NowMs() + kWebHoldOffMs;
+    web_.Stop();
     if (hal_.enter_wifi_config) hal_.enter_wifi_config();
 }
 
@@ -291,7 +327,13 @@ bool PetController::Battery(int& level, bool& charging) {
 }
 
 void PetController::PlaySfx(Sound s) {
-    if (!settings_.sound || s == Sound::None) return;
+    // Decoding can block while the audio queue is full, so sounds are played by the pet
+    // task outside any display lock.
+    if (s != Sound::None) Post({MsgKind::Sound, static_cast<uint8_t>(s), 0});
+}
+
+void PetController::PlaySoundNow(Sound s) {
+    if (!settings().sound) return;
     std::string_view ogg;
     switch (s) {
         case Sound::Pop: ogg = Lang::Sounds::OGG_POPUP; break;
@@ -318,7 +360,6 @@ void PetController::PostExpression(Expression e, uint32_t hold_ms) {
 }
 
 void PetController::OnScreenChanged(Screen s) {
-    last_ui_activity_ = NowMs();
     hal_.display->eyes().SetVisible(s == Screen::Eyes);
 }
 
@@ -337,6 +378,12 @@ void PetController::HandleMsg(const Msg& m, uint32_t now) {
             break;
         case MsgKind::Motion:
             HandleMotion(static_cast<MotionEvent>(m.code), now);
+            break;
+        case MsgKind::Sound:
+            PlaySoundNow(static_cast<Sound>(m.code));
+            break;
+        case MsgKind::WifiConfig:
+            EnterWifiConfigNow();
             break;
         case MsgKind::Expression: {
             DisplayLockGuard lock(hal_.display);
@@ -361,21 +408,28 @@ void PetController::HandleMsg(const Msg& m, uint32_t now) {
 }
 
 void PetController::ApplyStimulus(Stimulus s, uint32_t now) {
-    Reaction r = mood_.OnStimulus(s, now);
+    Reaction r;
+    Expression base;
+    int brightness;
+    {
+        std::lock_guard<std::mutex> g(state_mutex_);
+        r = mood_.OnStimulus(s, now);
+        base = mood_.BaseExpression(now);
+        brightness = settings_.brightness;
+    }
     if (!r.valid) return;
     PlaySfx(r.sound);
     DisplayLockGuard lock(hal_.display);
     auto& eyes = hal_.display->eyes();
     if (dimmed_) {
         dimmed_ = false;
-        if (hal_.backlight) hal_.backlight->SetBrightness(settings_.brightness);
+        if (hal_.backlight) hal_.backlight->SetBrightness(brightness);
     }
-    eyes.SetBaseExpression(mood_.BaseExpression(now));
+    eyes.SetBaseExpression(base);
     eyes.React(r.expr, r.hold_ms);
 }
 
 void PetController::HandleGesture(TouchGesture g, uint32_t now) {
-    last_ui_activity_ = now;
     switch (g) {
         case TouchGesture::Tap: ApplyStimulus(Stimulus::Tap, now); break;
         case TouchGesture::Pet: ApplyStimulus(Stimulus::Pet, now); break;
@@ -393,7 +447,10 @@ void PetController::HandleGesture(TouchGesture g, uint32_t now) {
         }
         case TouchGesture::SwipeLeft:
         case TouchGesture::SwipeRight: {
-            mood_.OnStimulus(Stimulus::Tap, now);
+            {
+                std::lock_guard<std::mutex> g(state_mutex_);
+                mood_.OnStimulus(Stimulus::Tap, now);
+            }
             DisplayLockGuard lock(hal_.display);
             auto& eyes = hal_.display->eyes();
             eyes.LookAt(g == TouchGesture::SwipeLeft ? -1.0f : 1.0f, 0, 900);
@@ -409,8 +466,7 @@ void PetController::HandleMotion(MotionEvent e, uint32_t now) {
     if (e == MotionEvent::Shake) {
         DisplayLockGuard lock(hal_.display);
         if (ui_.HandleShake()) {
-            last_ui_activity_ = now;
-            return;
+                    return;
         }
     }
     switch (e) {
@@ -491,33 +547,47 @@ void PetController::Task() {
 }
 
 void PetController::EverySecond(uint32_t now) {
-    mood_.Tick(now);
     int level = -1;
     bool charging = false;
-    if (Battery(level, charging)) {
+    bool have_battery = Battery(level, charging);
+    if (have_battery) {
         battery_level_ = level;
         charging_ = charging;
         if (charging && !was_charging_) ApplyStimulus(Stimulus::ChargingStarted, now);
         was_charging_ = charging;
-        mood_.SetBatteryLow(!charging && level >= 0 && level < 15);
+    }
+
+    bool asleep;
+    Expression base;
+    int brightness;
+    {
+        std::lock_guard<std::mutex> g(state_mutex_);
+        mood_.Tick(now);
+        if (have_battery) mood_.SetBatteryLow(!charging && level >= 0 && level < 15);
+        asleep = mood_.Asleep(now);
+        base = mood_.BaseExpression(now);
+        brightness = settings_.brightness;
     }
 
     // The phone page runs whenever we are on the home Wi-Fi (not in hotspot setup mode).
     auto& wifi = WifiManager::GetInstance();
-    if (!web_.running() && wifi.IsInitialized() && wifi.IsConnected() && !wifi.IsConfigMode()) {
+    if (!web_.running() && static_cast<int32_t>(now - web_hold_off_until_) >= 0 && wifi.IsInitialized() &&
+        wifi.IsConnected() && !wifi.IsConfigMode()) {
         web_.Start(this);
     }
 
-    bool asleep = mood_.Asleep(now);
     DisplayLockGuard lock(hal_.display);
-    if (ui_.current() != Screen::Eyes && now - last_ui_activity_ > kUiTimeoutMs) ui_.Show(Screen::Eyes);
-    hal_.display->eyes().SetBaseExpression(mood_.BaseExpression(now));
+    // Apps fall back to the face after a while without any touch (LVGL tracks input).
+    if (ui_.current() != Screen::Eyes && lv_display_get_inactive_time(nullptr) > kUiTimeoutMs) {
+        ui_.Show(Screen::Eyes);
+    }
+    hal_.display->eyes().SetBaseExpression(base);
     if (asleep && !dimmed_ && ui_.current() == Screen::Eyes) {
         dimmed_ = true;
         if (hal_.backlight) hal_.backlight->SetBrightness(kSleepBrightness);
     } else if (!asleep && dimmed_) {
         dimmed_ = false;
-        if (hal_.backlight) hal_.backlight->SetBrightness(settings_.brightness);
+        if (hal_.backlight) hal_.backlight->SetBrightness(brightness);
     }
 }
 
@@ -532,23 +602,51 @@ std::string PetController::StatusJson() {
         shown = hal_.display->eyes().current();
         screen = ui_.current();
     }
-    time_t t = time(nullptr);
-    char buf[640];
+    PetSettings st;
+    Expression mood;
+    float happiness;
+    uint32_t idle_ms;
+    bool asleep;
+    {
+        std::lock_guard<std::mutex> g(state_mutex_);
+        st = settings_;
+        mood = mood_.BaseExpression(now);
+        happiness = mood_.happiness();
+        idle_ms = mood_.idle_ms(now);
+        asleep = mood_.Asleep(now);
+    }
+    ImuSample imu = last_sample_;
     const float* tilt = motion_.tilt();
-    snprintf(buf, sizeof(buf),
-             "{\"name\":\"%s\",\"expression\":\"%s\",\"mood\":\"%s\",\"screen\":\"%s\","
-             "\"happiness\":%.2f,\"idle_s\":%u,\"asleep\":%s,\"battery\":%d,\"charging\":%s,"
-             "\"rotation\":%d,\"theme\":\"%s\",\"brightness\":%d,\"volume\":%d,\"sound\":%s,\"sleep_minutes\":%d,"
-             "\"sd\":%s,\"imu\":%s,\"time\":%lld,"
-             "\"accel\":[%.2f,%.2f,%.2f],\"gyro\":[%.1f,%.1f,%.1f],\"tilt\":[%.2f,%.2f,%.2f]}",
-             settings_.name.c_str(), ExpressionName(shown), ExpressionName(mood_.BaseExpression(now)),
-             ScreenName(screen), mood_.happiness(), (unsigned)(mood_.idle_ms(now) / 1000),
-             mood_.Asleep(now) ? "true" : "false", battery_level_, charging_ ? "true" : "false",
-             settings_.rotation, settings_.theme.c_str(), settings_.brightness, settings_.volume,
-             settings_.sound ? "true" : "false", settings_.sleep_minutes, sd_mounted_ ? "true" : "false",
-             (imu_ && imu_->ok()) ? "true" : "false", (long long)t, last_sample_.ax, last_sample_.ay,
-             last_sample_.az, last_sample_.gx, last_sample_.gy, last_sample_.gz, tilt[0], tilt[1], tilt[2]);
-    return buf;
+
+    cJSON* root = cJSON_CreateObject();
+    cJSON_AddStringToObject(root, "name", st.name.c_str());
+    cJSON_AddStringToObject(root, "expression", ExpressionName(shown));
+    cJSON_AddStringToObject(root, "mood", ExpressionName(mood));
+    cJSON_AddStringToObject(root, "screen", ScreenName(screen));
+    cJSON_AddNumberToObject(root, "happiness", std::round(happiness * 100) / 100.0);
+    cJSON_AddNumberToObject(root, "idle_s", idle_ms / 1000);
+    cJSON_AddBoolToObject(root, "asleep", asleep);
+    cJSON_AddNumberToObject(root, "battery", battery_level_);
+    cJSON_AddBoolToObject(root, "charging", charging_);
+    cJSON_AddNumberToObject(root, "rotation", st.rotation);
+    cJSON_AddStringToObject(root, "theme", st.theme.c_str());
+    cJSON_AddNumberToObject(root, "brightness", st.brightness);
+    cJSON_AddNumberToObject(root, "volume", st.volume);
+    cJSON_AddBoolToObject(root, "sound", st.sound);
+    cJSON_AddNumberToObject(root, "sleep_minutes", st.sleep_minutes);
+    cJSON_AddBoolToObject(root, "sd", sd_mounted_);
+    cJSON_AddBoolToObject(root, "imu", imu_ && imu_->ok());
+    cJSON_AddNumberToObject(root, "time", static_cast<double>(time(nullptr)));
+    const float accel[3] = {imu.ax, imu.ay, imu.az};
+    const float gyro[3] = {imu.gx, imu.gy, imu.gz};
+    cJSON_AddItemToObject(root, "accel", cJSON_CreateFloatArray(accel, 3));
+    cJSON_AddItemToObject(root, "gyro", cJSON_CreateFloatArray(gyro, 3));
+    cJSON_AddItemToObject(root, "tilt", cJSON_CreateFloatArray(tilt, 3));
+    char* out = cJSON_PrintUnformatted(root);
+    std::string json = out ? out : "{}";
+    cJSON_free(out);
+    cJSON_Delete(root);
+    return json;
 }
 
 void PetController::DebugExpression(const std::string& name) {

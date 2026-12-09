@@ -180,7 +180,7 @@ private:
 
     void InitializeButtons() {
         boot_button_.OnClick([]() { pet::PetController::GetInstance().OnButtonClick(); });
-        boot_button_.OnLongPress([this]() { EnterWifiConfigMode(); });
+        boot_button_.OnLongPress([]() { pet::PetController::GetInstance().RequestWifiConfig(); });
     }
 
     void InitializePet() {

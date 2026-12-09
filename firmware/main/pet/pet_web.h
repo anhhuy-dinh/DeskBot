@@ -10,6 +10,8 @@ class PetWeb {
 public:
     // Starts the HTTP server and mDNS once; safe to call repeatedly.
     void Start(PetController* controller);
+    // Stops the server and mDNS (e.g. before xiaozhi's Wi-Fi setup portal needs port 80).
+    void Stop();
     bool running() const { return server_ != nullptr; }
 
 private:

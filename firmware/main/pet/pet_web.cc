@@ -168,4 +168,12 @@ void PetWeb::Start(PetController* controller) {
     ESP_LOGI(TAG, "Settings page at http://deskbot.local");
 }
 
+void PetWeb::Stop() {
+    if (!server_) return;
+    httpd_stop(static_cast<httpd_handle_t>(server_));
+    mdns_free();
+    server_ = nullptr;
+    ESP_LOGI(TAG, "Settings page stopped");
+}
+
 }  // namespace pet

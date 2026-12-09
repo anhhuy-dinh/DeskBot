@@ -66,7 +66,7 @@ public:
     void PostScreen(Screen s);
 
     // ---- settings (any task; take the display lock internally) ----
-    const PetSettings& settings() const { return settings_; }
+    PetSettings settings() const;  // thread-safe copy
     void CycleTheme();
     bool SetThemeByName(const std::string& name, bool persist);
     void SetBrightness(int value, bool persist);
@@ -96,7 +96,7 @@ public:
     bool sd_mounted() const { return sd_mounted_; }
 
 private:
-    enum class MsgKind : uint8_t { Gesture, Stimulus, Motion, Expression, Screen, Button };
+    enum class MsgKind : uint8_t { Gesture, Stimulus, Motion, Expression, Screen, Button, Sound, WifiConfig };
     struct Msg {
         MsgKind kind;
         uint8_t code;
@@ -108,6 +108,8 @@ private:
     void Task();
     void Post(const Msg& m);
     void HandleMsg(const Msg& m, uint32_t now);
+    void PlaySoundNow(Sound s);
+    void EnterWifiConfigNow();
     void HandleGesture(TouchGesture g, uint32_t now);
     void HandleMotion(MotionEvent e, uint32_t now);
     void ApplyStimulus(Stimulus s, uint32_t now);
@@ -123,6 +125,9 @@ private:
     PetHal hal_{};
     bool started_ = false;
     QueueHandle_t queue_ = nullptr;
+    // Guards settings_ and mood_, which the pet, LVGL, httpd and console tasks all touch.
+    // Never take the display lock while holding it.
+    mutable std::mutex state_mutex_;
     PetSettings settings_;
     std::vector<EyeTheme> themes_;
     int theme_index_ = 0;
@@ -141,7 +146,7 @@ private:
     bool was_charging_ = false;
     int battery_level_ = -1;
     bool charging_ = false;
-    uint32_t last_ui_activity_ = 0;
+    uint32_t web_hold_off_until_ = 0;
     uint32_t last_second_ = 0;
     uint32_t tilt_counter_ = 0;
 };

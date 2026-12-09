@@ -170,8 +170,10 @@ void EyeRenderer::Tick() {
             blink_start_ = now;
         }
         if (blinking_) {
-            uint32_t e = now - blink_start_;
-            if (e < kBlinkMs) {
+            int32_t e = static_cast<int32_t>(now - blink_start_);  // negative: double-blink pause
+            if (e < 0) {
+                closed = 0.0f;
+            } else if (e < static_cast<int32_t>(kBlinkMs)) {
                 closed = std::sin(kPi * e / kBlinkMs);
             } else if (!double_blink_ && Rand01() < 0.18f) {
                 double_blink_ = true;
