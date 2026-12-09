@@ -7,3 +7,4 @@ firmware/releases/
 backups/
 .DS_Store
 *.pyc
+*.log
