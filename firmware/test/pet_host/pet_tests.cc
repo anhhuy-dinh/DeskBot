@@ -89,6 +89,29 @@ static void TestTouchGestures() {
     CHECK(t.Poll(800) == TouchGesture::LongPress);
     CHECK(t.Poll(900) == TouchGesture::None);
     CHECK(t.Release(233, 233, 1200) == TouchGesture::None);
+
+    // Holding still for 5 s opens the settings (after the long-press reaction).
+    t.Press(233, 233, 0);
+    CHECK(t.Poll(800) == TouchGesture::LongPress);
+    CHECK(t.HeldStillMs(2500) == 2500);
+    CHECK(t.Poll(4900) == TouchGesture::None);
+    CHECK(t.Poll(5000) == TouchGesture::Hold);
+    CHECK(t.Poll(5100) == TouchGesture::None);  // once per press
+    CHECK(t.Release(233, 233, 5200) == TouchGesture::None);
+
+    // Drifting away cancels the settings hold.
+    t.Press(233, 233, 0);
+    t.Poll(800);
+    t.Move(300, 233, 1500);
+    CHECK(t.HeldStillMs(2000) == 0);
+    CHECK(t.Poll(5000) == TouchGesture::None);
+    t.Release(300, 233, 5100);
+
+    // Finger moving right-to-left is a left swipe.
+    t.Press(380, 233, 0);
+    t.Move(300, 233, 80);
+    t.Move(150, 233, 160);
+    CHECK(t.Release(90, 233, 220) == TouchGesture::SwipeLeft);
 }
 
 static ImuSample Rest() { return ImuSample{0, 0, 1.0f, 0, 0, 0}; }

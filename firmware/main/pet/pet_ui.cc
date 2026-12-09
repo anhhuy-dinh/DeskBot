@@ -71,6 +71,41 @@ void PetUi::Create(lv_obj_t* parent, int width, int height, PetController* contr
     width_ = width;
     height_ = height;
     ctl_ = controller;
+    // Gestures from any page bubble up to the screen. The face has its own tracker.
+    lv_obj_add_event_cb(parent_, GestureCb, LV_EVENT_GESTURE, this);
+}
+
+void PetUi::GestureCb(lv_event_t* e) {
+    auto ui = From(e);
+    if (ui->current_ == Screen::Eyes) return;
+    lv_indev_t* indev = lv_indev_active();
+    if (!indev) return;
+    lv_dir_t dir = lv_indev_get_gesture_dir(indev);
+    bool handled = false;
+    if (dir == LV_DIR_LEFT) {
+        handled = ui->NextFunction();
+        if (handled) ui->ctl_->PlaySfx(Sound::Pop);
+    } else if (dir == LV_DIR_RIGHT) {
+        Screen s = ui->current_;
+        if (s == Screen::Clock || s == Screen::Dice || s == Screen::Coin || s == Screen::TicTacToe) {
+            ui->ctl_->CycleTheme();
+            ui->ctl_->PlaySfx(Sound::Sparkle);
+            handled = true;
+        }
+    }
+    if (handled) lv_indev_wait_release(indev);  // no click on whatever the swipe started on
+}
+
+bool PetUi::NextFunction() {
+    static const Screen kOrder[] = {Screen::Eyes, Screen::Clock, Screen::Dice, Screen::Coin, Screen::TicTacToe};
+    constexpr int n = sizeof(kOrder) / sizeof(kOrder[0]);
+    for (int i = 0; i < n; ++i) {
+        if (kOrder[i] == current_) {
+            Show(kOrder[(i + 1) % n]);
+            return true;
+        }
+    }
+    return false;
 }
 
 void PetUi::SetAccent(uint32_t rgb) {
@@ -209,7 +244,7 @@ void PetUi::BuildMenu() {
     lv_obj_set_scroll_snap_y(menu_, LV_SCROLL_SNAP_CENTER);
 
     lv_obj_t* title = lv_label_create(menu_);
-    lv_label_set_text(title, ctl_->settings().name.c_str());
+    lv_label_set_text_fmt(title, "%s settings", ctl_->settings().name.c_str());
     lv_obj_set_style_text_color(title, lv_color_hex(accent_), 0);
 
     theme_btn_label_ = lv_obj_get_child(AddButton(menu_, "Theme", [](lv_event_t* e) {
@@ -257,14 +292,10 @@ void PetUi::BuildMenu() {
     sleep_btn_label_ = lv_obj_get_child(AddButton(menu_, "Sleep", [](lv_event_t* e) {
         From(e)->ctl_->CycleSleepMinutes();
     }), 0);
-    AddButton(menu_, "Clock", [](lv_event_t* e) { From(e)->Show(Screen::Clock); });
     AddButton(menu_, "Set time", [](lv_event_t* e) { From(e)->Show(Screen::SetTime); });
     alarm_btn_label_ = lv_obj_get_child(AddButton(menu_, "Alarm", [](lv_event_t* e) {
         From(e)->Show(Screen::AlarmSet);
     }), 0);
-    AddButton(menu_, "Dice", [](lv_event_t* e) { From(e)->Show(Screen::Dice); });
-    AddButton(menu_, "Coin flip", [](lv_event_t* e) { From(e)->Show(Screen::Coin); });
-    AddButton(menu_, "Tic-tac-toe", [](lv_event_t* e) { From(e)->Show(Screen::TicTacToe); });
     AddButton(menu_, "Wi-Fi setup", [](lv_event_t* e) { From(e)->ctl_->RequestWifiConfig(); });
     AddButton(menu_, "Back to face", [](lv_event_t* e) { From(e)->Show(Screen::Eyes); });
 }

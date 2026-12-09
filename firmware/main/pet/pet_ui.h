@@ -27,6 +27,9 @@ public:
     void SetAccent(uint32_t rgb);
     // Shake while the dice or coin is open rolls/flips it.
     bool HandleShake();
+    // Swipe left: face -> clock -> dice -> coin -> tic-tac-toe -> face. Returns false on
+    // settings pages (they ignore the swipe).
+    bool NextFunction();
     void RefreshMenu();
 
 private:
@@ -55,6 +58,7 @@ private:
     void TttBotMove();
 
     static PetUi* From(lv_event_t* e);
+    static void GestureCb(lv_event_t* e);
 
     PetController* ctl_ = nullptr;
     lv_obj_t* parent_ = nullptr;
