@@ -250,4 +250,4 @@ All faces, sounds and UI are drawn or synthesized in code. No bitmaps or recordi
 
 ## 📄 License
 
-[MIT](LICENSE) © anhhuy-dinh. The `firmware/` base keeps its own [MIT notice](firmware/LICENSE).
+[MIT](LICENSE) © Anh-Huy DINH. The `firmware/` base keeps its own [MIT notice](firmware/LICENSE).
