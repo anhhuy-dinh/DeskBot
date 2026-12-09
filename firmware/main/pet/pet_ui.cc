@@ -618,6 +618,7 @@ void PetUi::BuildTimer() {
     small("Reset", 118, [](lv_event_t* e) {
         auto ui = From(e);
         ui->timer_clock_.Reset();
+        if (ui->owner_ == ClockOwner::Timer) ui->owner_ = ClockOwner::None;
         ui->UpdateTimer();
     });
     lv_obj_t* start = AddButton(timer_, "Start", [](lv_event_t* e) {
@@ -626,9 +627,7 @@ void PetUi::BuildTimer() {
         if (ui->timer_clock_.running()) {
             ui->timer_clock_.Pause(now);
         } else {
-            ui->timer_clock_.Start(now);
-            ui->ctl_->PlaySfx(Sound::Pop);
-            ui->StartedClock();
+            ui->StartClock(ClockOwner::Timer);
             return;
         }
         ui->UpdateTimer();
@@ -696,9 +695,7 @@ void PetUi::BuildPomodoro() {
             ui->pomo_.Pause(now);
             ui->UpdatePomodoroPage(now);
         } else {
-            ui->pomo_.Start(now);
-            ui->ctl_->PlaySfx(Sound::Pop);
-            ui->StartedClock();
+            ui->StartClock(ClockOwner::Pomodoro);
         }
     }, 150, 60);
     lv_obj_align(start, LV_ALIGN_CENTER, -62, 105);
@@ -706,6 +703,7 @@ void PetUi::BuildPomodoro() {
     lv_obj_t* reset = AddButton(pomo_page_, "Reset", [](lv_event_t* e) {
         auto ui = From(e);
         ui->pomo_.Reset();
+        if (ui->owner_ == ClockOwner::Pomodoro) ui->owner_ = ClockOwner::None;
         ui->UpdatePomodoroPage(lv_tick_get());
     }, 110, 60);
     lv_obj_align(reset, LV_ALIGN_CENTER, 85, 105);
@@ -726,17 +724,10 @@ void PetUi::UpdatePomodoroPage(uint32_t now) {
     }
 }
 
-// ---------------------------------------------------------------- countdown pop-up
+// ---------------------------------------------------------------- countdown screen
 
 void PetUi::BuildCountdown() {
     count_ = NewPage();
-    lv_obj_add_flag(count_, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(count_, [](lv_event_t* e) {
-        auto ui = From(e);
-        ui->peek_until_ms_ = 0;
-        ui->next_peek_ms_ = lv_tick_get() + 10000;
-        ui->Show(Screen::Eyes);
-    }, LV_EVENT_CLICKED, this);
     count_title_ = lv_label_create(count_);
     lv_obj_set_style_text_font(count_title_, &lv_font_montserrat_28, 0);
     lv_obj_set_style_text_color(count_title_, lv_color_hex(accent_), 0);
@@ -745,14 +736,26 @@ void PetUi::BuildCountdown() {
     lv_obj_set_style_text_font(count_time_, &lv_font_montserrat_48, 0);
     lv_obj_set_style_transform_scale(count_time_, 640, 0);  // 2.5x
     lv_obj_align(count_time_, LV_ALIGN_CENTER, 0, 10);
+
+    // Icon-only round buttons along the bottom: pause/resume and stop.
+    auto icon = [this](const char* symbol, int x, lv_event_cb_t cb) {
+        lv_obj_t* b = AddButton(count_, symbol, cb, 84, 84);
+        lv_obj_t* label = lv_obj_get_child(b, 0);
+        lv_obj_set_style_text_font(label, &lv_font_montserrat_28, 0);
+        lv_obj_align(b, LV_ALIGN_CENTER, x, 140);
+        return label;
+    };
+    count_pause_label_ = icon(LV_SYMBOL_PAUSE, -56, [](lv_event_t* e) { From(e)->TogglePause(); });
+    icon(LV_SYMBOL_STOP, 56, [](lv_event_t* e) { From(e)->StopClock(); });
 }
 
 void PetUi::UpdateCountdown(uint32_t now) {
     if (!count_ || current_ != Screen::Countdown) return;
     char buf[32];
-    bool final30 = false;
-    if (pomo_.running()) {
+    bool final30 = false, running = false;
+    if (owner_ == ClockOwner::Pomodoro) {
         uint32_t rem = pomo_.RemainingMs(now);
+        running = pomo_.running();
         final30 = rem <= 30000;
         FormatMmSs(buf, sizeof(buf), rem, true);
         lv_label_set_text(count_time_, buf);
@@ -762,13 +765,16 @@ void PetUi::UpdateCountdown(uint32_t now) {
         lv_label_set_text(count_title_, static_cast<int32_t>(now - banner_until_ms_) < 0 ? banner_text_ : title);
     } else {
         uint32_t shown = timer_clock_.ShownMs(now);
+        running = timer_clock_.running();
         final30 = timer_clock_.countdown() && shown <= 30000;
         FormatMmSs(buf, sizeof(buf), shown, timer_clock_.countdown());
         lv_label_set_text(count_time_, buf);
         lv_label_set_text(count_title_, timer_clock_.countdown() ? "Timer" : "Stopwatch");
     }
-    // The final 30 s are drawn in the accent colour.
+    // The final 30 s are drawn in the accent colour; a paused clock is dimmed.
     lv_obj_set_style_text_color(count_time_, final30 ? lv_color_hex(accent_) : lv_color_white(), 0);
+    lv_obj_set_style_text_opa(count_time_, running ? LV_OPA_COVER : LV_OPA_50, 0);
+    lv_label_set_text(count_pause_label_, running ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY);
     lv_obj_update_layout(count_time_);
     lv_obj_set_style_transform_pivot_x(count_time_, lv_obj_get_width(count_time_) / 2, 0);
     lv_obj_set_style_transform_pivot_y(count_time_, lv_obj_get_height(count_time_) / 2, 0);
@@ -780,64 +786,72 @@ void PetUi::DebugClock(const std::string& cmd) {
     if (sscanf(cmd.c_str(), "timer %d", &n) == 1 && n > 0) {
         timer_clock_.Reset();
         timer_clock_.AddMs(static_cast<uint32_t>(n) * 1000, now);
-        timer_clock_.Start(now);
-        StartedClock();
+        StartClock(ClockOwner::Timer);
     } else if (sscanf(cmd.c_str(), "pomo %d", &n) == 1 && n >= 0 && n < 3) {
         pomo_.Reset();
         pomo_.SetPreset(kPomoPresets[n][0], kPomoPresets[n][1]);
-        pomo_.Start(now);
-        StartedClock();
+        StartClock(ClockOwner::Pomodoro);
+    } else if (cmd == "pause") {
+        TogglePause();
     } else if (cmd == "stop") {
-        timer_clock_.Reset();
-        pomo_.Reset();
+        StopClock();
     }
 }
 
-void PetUi::StartedClock() {
+void PetUi::StartClock(ClockOwner owner) {
     uint32_t now = lv_tick_get();
-    next_peek_ms_ = now + 10000;
-    peek_until_ms_ = 0;
+    // One clock at a time on the big screen: starting one stops the other.
+    if (owner == ClockOwner::Timer) {
+        pomo_.Reset();
+        timer_clock_.Start(now);
+    } else {
+        timer_clock_.Reset();
+        pomo_.Start(now);
+    }
+    owner_ = owner;
+    ctl_->PlaySfx(Sound::Pop);
+    Show(Screen::Countdown);
+}
+
+void PetUi::StopClock() {
+    timer_clock_.Reset();
+    pomo_.Reset();
+    owner_ = ClockOwner::None;
+    ctl_->PlaySfx(Sound::Pop);
     Show(Screen::Eyes);
+}
+
+void PetUi::TogglePause() {
+    uint32_t now = lv_tick_get();
+    if (owner_ == ClockOwner::Timer) {
+        if (timer_clock_.running()) timer_clock_.Pause(now);
+        else timer_clock_.Start(now);
+    } else if (owner_ == ClockOwner::Pomodoro) {
+        if (pomo_.running()) pomo_.Pause(now);
+        else pomo_.Start(now);
+    }
+    ctl_->PlaySfx(Sound::Pop);
+    UpdateCountdown(now);
 }
 
 void PetUi::TickClocks() {
     uint32_t now = lv_tick_get();
     if (timer_clock_.CheckFinished(now)) {
+        if (owner_ == ClockOwner::Timer) owner_ = ClockOwner::None;
         SetRingMessage(LV_SYMBOL_BELL "  Time's up!  " LV_SYMBOL_BELL);
         ctl_->RingNow();
-        if (current_ == Screen::Countdown) Show(Screen::Eyes);
     }
     if (pomo_.Update(now)) {
         bool brk = pomo_.phase() == Pomodoro::Phase::Break;
         banner_text_ = brk ? "Break time!" : "Back to focus!";
         banner_until_ms_ = now + 5000;
         ctl_->PlaySfx(Sound::Alarm);
-        ctl_->PostExpression(brk ? Expression::Joy : Expression::Wink, 2000);
-        if (current_ == Screen::Eyes || current_ == Screen::Countdown) {
-            Show(Screen::Countdown);
-            peek_until_ms_ = now + 5000;
-            next_peek_ms_ = now + 10000;
-        }
     }
-
-    // Pop the big countdown up over the face: 3 s every 10 s, and for the whole last 30 s.
-    bool active = CountdownActive();
-    if (!active) {
-        if (current_ == Screen::Countdown) Show(Screen::Eyes);
-    } else {
-        bool final30 = pomo_.running() ? pomo_.RemainingMs(now) <= 30000
-                                       : timer_clock_.countdown() && timer_clock_.ShownMs(now) <= 30000;
-        if (current_ == Screen::Eyes) {
-            if (final30 || static_cast<int32_t>(now - next_peek_ms_) >= 0) {
-                Show(Screen::Countdown);
-                peek_until_ms_ = final30 ? 0 : now + 3000;
-                next_peek_ms_ = now + 10000;
-            }
-        } else if (current_ == Screen::Countdown && !final30 && peek_until_ms_ != 0 &&
-                   static_cast<int32_t>(now - peek_until_ms_) >= 0) {
-            peek_until_ms_ = 0;
-            Show(Screen::Eyes);
-        }
+    // While a clock is on (running or paused) the big countdown replaces the face.
+    if (owner_ != ClockOwner::None && current_ == Screen::Eyes) {
+        Show(Screen::Countdown);
+    } else if (owner_ == ClockOwner::None && current_ == Screen::Countdown) {
+        Show(Screen::Eyes);
     }
 
     UpdateTimer();

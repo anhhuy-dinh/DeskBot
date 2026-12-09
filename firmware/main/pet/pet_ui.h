@@ -40,7 +40,7 @@ public:
     // A timer, stopwatch or pomodoro is running (keeps the screen awake).
     // Debug console: "timer <seconds>", "pomo <0..2>", "stop".
     void DebugClock(const std::string& cmd);
-    bool CountdownActive() const { return timer_clock_.running() || pomo_.running(); }
+    bool CountdownActive() const { return owner_ != ClockOwner::None; }
 
 private:
     lv_obj_t* NewPage();
@@ -59,7 +59,11 @@ private:
     void UpdateCountdown(uint32_t now);
     // Called every 200 ms: finishes timers, advances the pomodoro, pops the countdown up.
     void TickClocks();
-    void StartedClock();  // after Start: back to the face, countdown peeks follow
+    enum class ClockOwner : uint8_t { None, Timer, Pomodoro };
+    // Start pressed: the big countdown takes over the screen until the clock is stopped.
+    void StartClock(ClockOwner owner);
+    void StopClock();
+    void TogglePause();
     static bool IsFunction(Screen s);
     void UpdateAlarmToggle();
     lv_obj_t* MakeRoller(lv_obj_t* parent, const char* options, int w, int x, int y, bool big);
@@ -142,8 +146,8 @@ private:
     lv_obj_t* count_ = nullptr;
     lv_obj_t* count_title_ = nullptr;
     lv_obj_t* count_time_ = nullptr;
-    uint32_t next_peek_ms_ = 0;
-    uint32_t peek_until_ms_ = 0;
+    lv_obj_t* count_pause_label_ = nullptr;
+    ClockOwner owner_ = ClockOwner::None;  // which clock the countdown screen shows
     uint32_t banner_until_ms_ = 0;
     const char* banner_text_ = "";
 
