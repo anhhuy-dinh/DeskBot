@@ -15,8 +15,21 @@ constexpr float kGazePxX = 58.0f;
 constexpr float kGazePxY = 42.0f;
 constexpr uint32_t kBlinkMs = 150;
 constexpr float kPi = 3.14159265f;
+constexpr int kFaceLift = 24;     // eyes move up this much when the mouth is shown
+constexpr int kMouthDrop = 100;   // mouth centre below the screen centre
+constexpr float kMouthHalfW = 42.0f;
+constexpr uint32_t kTearColor = 0x7FD8FF;
+constexpr uint32_t kBlushColor = 0xFF6F91;
 
 lv_color_t Hex(uint32_t rgb) { return lv_color_hex(rgb); }
+
+lv_obj_t* LineObj(lv_obj_t* parent) {
+    lv_obj_t* l = lv_line_create(parent);
+    lv_obj_remove_flag(l, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_line_rounded(l, true, 0);
+    lv_obj_add_flag(l, LV_OBJ_FLAG_HIDDEN);
+    return l;
+}
 
 lv_obj_t* PlainObj(lv_obj_t* parent) {
     lv_obj_t* o = lv_obj_create(parent);
@@ -44,6 +57,13 @@ void EyeRenderer::Create(lv_obj_t* parent, int width, int height) {
     CreateEye(left_);
     CreateEye(right_);
 
+    mouth_line_ = LineObj(root_);
+    mouth_box_ = PlainObj(root_);
+    lv_obj_set_style_bg_opa(mouth_box_, LV_OPA_TRANSP, 0);
+    mouth_fill_ = PlainObj(mouth_box_);
+    lv_obj_set_style_radius(mouth_fill_, LV_RADIUS_CIRCLE, 0);
+    lv_obj_add_flag(mouth_box_, LV_OBJ_FLAG_HIDDEN);
+
     zzz_ = lv_label_create(root_);
     lv_label_set_text(zzz_, "z  Z");
     lv_obj_set_style_text_font(zzz_, &lv_font_montserrat_28, 0);
@@ -59,6 +79,8 @@ void EyeRenderer::Create(lv_obj_t* parent, int width, int height) {
 
 void EyeRenderer::CreateEye(EyeObjs& o) {
     o.eye = PlainObj(root_);
+    o.mid = PlainObj(o.eye);
+    o.lit = PlainObj(o.eye);
     o.glint = PlainObj(o.eye);
     lv_obj_set_style_radius(o.glint, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_color(o.glint, lv_color_white(), 0);
@@ -66,6 +88,24 @@ void EyeRenderer::CreateEye(EyeObjs& o) {
     o.top_lid = PlainObj(o.eye);
     o.bottom_lid = PlainObj(o.eye);
     lv_obj_set_style_radius(o.bottom_lid, LV_RADIUS_CIRCLE, 0);
+    o.glyph = LineObj(root_);
+    o.tear = PlainObj(root_);
+    lv_obj_set_style_radius(o.tear, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(o.tear, Hex(kTearColor), 0);
+    lv_obj_add_flag(o.tear, LV_OBJ_FLAG_HIDDEN);
+    o.blush = PlainObj(root_);
+    lv_obj_set_style_radius(o.blush, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(o.blush, Hex(kBlushColor), 0);
+    lv_obj_set_style_bg_opa(o.blush, 210, 0);
+    lv_obj_add_flag(o.blush, LV_OBJ_FLAG_HIDDEN);
+}
+
+void EyeRenderer::SetMouthEnabled(bool enabled) {
+    mouth_enabled_ = enabled;
+    if (!enabled) {
+        lv_obj_add_flag(mouth_line_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(mouth_box_, LV_OBJ_FLAG_HIDDEN);
+    }
 }
 
 lv_obj_t* EyeRenderer::root() const { return root_; }
@@ -112,12 +152,20 @@ void EyeRenderer::ApplyColors() {
     lv_color_t eye = Hex(accent_ ? theme_.accent : theme_.eye);
     lv_color_t bg = Hex(theme_.bg);
     lv_obj_set_style_bg_color(root_, bg, 0);
+    // Light comes from the top left: the eye's bottom and right edges fall into shadow.
+    lv_color_t shade = lv_color_darken(eye, 120);
+    lv_color_t mid = lv_color_darken(eye, 60);
     for (EyeObjs* o : {&left_, &right_}) {
-        lv_obj_set_style_bg_color(o->eye, eye, 0);
+        lv_obj_set_style_bg_color(o->eye, shade, 0);
+        lv_obj_set_style_bg_color(o->mid, mid, 0);
+        lv_obj_set_style_bg_color(o->lit, eye, 0);
+        lv_obj_set_style_line_color(o->glyph, eye, 0);
         lv_obj_set_style_bg_color(o->top_lid, bg, 0);
         lv_obj_set_style_bg_color(o->bottom_lid, bg, 0);
     }
     lv_obj_set_style_text_color(zzz_, Hex(theme_.eye), 0);
+    lv_obj_set_style_line_color(mouth_line_, eye, 0);
+    lv_obj_set_style_bg_color(mouth_fill_, mid, 0);
 }
 
 void EyeRenderer::TimerCb(lv_timer_t* t) {
@@ -139,6 +187,7 @@ void EyeRenderer::Tick() {
     float k = ApproachFactor(dt, 14.0f);
     cur_left_ = Lerp(cur_left_, face.left, k);
     cur_right_ = Lerp(cur_right_, face.right, k);
+    cur_mouth_ = Lerp(cur_mouth_, face.mouth, k);
     if (accent_ != face.use_accent) {
         accent_ = face.use_accent;
         ApplyColors();
@@ -212,15 +261,40 @@ void EyeRenderer::Tick() {
             break;
     }
 
+    int lift = mouth_enabled_ ? static_cast<int>(kFaceLift * theme_.size) : 0;
     int cx = width_ / 2 + static_cast<int>(gaze_x_ * kGazePxX);
-    int cy = height_ / 2 + static_cast<int>(gaze_y_ * kGazePxY);
+    int cy = height_ / 2 - lift + static_cast<int>(gaze_y_ * kGazePxY);
     int spacing = static_cast<int>(kEyeSpacing * theme_.size);
     // Perspective: the eye on the side we look towards grows a little.
     EyeShape l = cur_left_, r = cur_right_;
     l.w *= 1.0f - 0.07f * gaze_x_;
     r.w *= 1.0f + 0.07f * gaze_x_;
-    LayoutEye(left_, l, false, cx - spacing + (int)ldx, cy + (int)ldy, extra_h, face.glint);
-    LayoutEye(right_, r, true, cx + spacing + (int)rdx, cy + (int)rdy, extra_h, face.glint);
+    bool glyph = face.glyph != Glyph::None;
+    for (int side = 0; side < 2; ++side) {
+        EyeObjs& o = side ? right_ : left_;
+        const EyeShape& shape = side ? r : l;
+        int ex = cx + (side ? spacing + (int)rdx : -spacing + (int)ldx);
+        int ey = cy + (int)(side ? rdy : ldy);
+        if (glyph) {
+            lv_obj_add_flag(o.eye, LV_OBJ_FLAG_HIDDEN);
+            LayoutGlyph(o, face, side == 1, ex, ey, shape.w);
+        } else {
+            lv_obj_remove_flag(o.eye, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(o.glyph, LV_OBJ_FLAG_HIDDEN);
+            LayoutEye(o, shape, side == 1, ex, ey, extra_h, face.glint);
+        }
+        int w = static_cast<int>(kBaseEyeW * theme_.size * shape.w);
+        int h = static_cast<int>(kBaseEyeH * theme_.size * shape.h);
+        LayoutExtras(o, face, side == 1, ex, ey + static_cast<int>(shape.dy * kBaseEyeH * theme_.size), w, h);
+    }
+
+    if (mouth_enabled_) {
+        // The mouth follows the gaze a little less than the eyes do (parallax).
+        int mx = width_ / 2 + static_cast<int>(gaze_x_ * kGazePxX * 0.6f) + (int)((ldx + rdx) / 2);
+        int my = height_ / 2 + static_cast<int>(kMouthDrop * theme_.size) +
+                 static_cast<int>(gaze_y_ * kGazePxY * 0.5f) + (int)((ldy + rdy) / 2);
+        LayoutMouth(cur_mouth_, mx, my);
+    }
 
     UpdateZzz(time_s_);
 }
@@ -262,14 +336,195 @@ void EyeRenderer::LayoutEye(EyeObjs& o, const EyeShape& s, bool mirror, int cx, 
         lv_obj_add_flag(o.bottom_lid, LV_OBJ_FLAG_HIDDEN);
     }
 
+    // Shading: the lit face and a half-shadow band are anchored top-left with the eye's own
+    // corner radius, so a soft crescent of shadow shows along the bottom and right edges and is
+    // widest in the bottom-right corner.
+    if (h > 24) {
+        int sx = std::max(3, w * 11 / 100), sy = std::max(3, h * 10 / 100);
+        int mw = w - sx / 2, mh = h - sy / 2, lw = w - sx, lh = h - sy;
+        lv_obj_remove_flag(o.mid, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_remove_flag(o.lit, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_size(o.mid, mw, mh);
+        lv_obj_set_pos(o.mid, 0, 0);
+        lv_obj_set_style_radius(o.mid, static_cast<int>(std::min(mw, mh) * rf), 0);
+        lv_obj_set_size(o.lit, lw, lh);
+        lv_obj_set_pos(o.lit, 0, 0);
+        lv_obj_set_style_radius(o.lit, static_cast<int>(std::min(lw, lh) * rf), 0);
+    } else {
+        // Nearly closed (blink): one flat colour reads better than a sliver of shadow.
+        lv_obj_add_flag(o.mid, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_size(o.lit, w, h);
+        lv_obj_set_pos(o.lit, 0, 0);
+        lv_obj_set_style_radius(o.lit, static_cast<int>(std::min(w, h) * rf), 0);
+    }
+
     if (glint && h > 40) {
         int g = std::max(6, w * 16 / 100);
         lv_obj_remove_flag(o.glint, LV_OBJ_FLAG_HIDDEN);
         lv_obj_set_size(o.glint, g, g);
-        lv_obj_set_pos(o.glint, w * 62 / 100, h * 14 / 100);
+        lv_obj_set_pos(o.glint, w * 20 / 100, h * 14 / 100);  // highlight on the lit side
     } else {
         lv_obj_add_flag(o.glint, LV_OBJ_FLAG_HIDDEN);
     }
+}
+
+void EyeRenderer::SetPolyline(lv_obj_t* line, lv_point_precise_t* pts, int n, int stroke) {
+    float minx = pts[0].x, miny = pts[0].y, maxx = minx, maxy = miny;
+    for (int i = 1; i < n; ++i) {
+        minx = std::min<float>(minx, pts[i].x);
+        miny = std::min<float>(miny, pts[i].y);
+        maxx = std::max<float>(maxx, pts[i].x);
+        maxy = std::max<float>(maxy, pts[i].y);
+    }
+    int pad = stroke / 2 + 2;
+    int ox = static_cast<int>(minx) - pad, oy = static_cast<int>(miny) - pad;
+    for (int i = 0; i < n; ++i) {
+        pts[i].x -= ox;
+        pts[i].y -= oy;
+    }
+    lv_obj_set_pos(line, ox, oy);
+    lv_obj_set_size(line, static_cast<int>(maxx - minx) + 2 * pad + 1, static_cast<int>(maxy - miny) + 2 * pad + 1);
+    lv_obj_set_style_line_width(line, stroke, 0);
+    lv_line_set_points(line, pts, n);
+    lv_obj_remove_flag(line, LV_OBJ_FLAG_HIDDEN);
+}
+
+void EyeRenderer::LayoutGlyph(EyeObjs& o, const Face& face, bool mirror, int cx, int cy, float scale) {
+    float R = 56.0f * theme_.size * scale;
+    float pulse = 1.0f + 0.07f * std::sin(time_s_ * 8.0f);
+    lv_point_precise_t* p = o.pts;
+    int n = 0;
+    int stroke = std::max(6, static_cast<int>(13 * theme_.size));
+    auto put = [&](float x, float y) {
+        p[n].x = cx + x;
+        p[n].y = cy + y;
+        ++n;
+    };
+    switch (face.glyph) {
+        case Glyph::Spiral: {
+            // Archimedean spiral that spins (the "vortex" when shaken) and breathes.
+            const int pts = kMaxGlyphPts;
+            float rot = time_s_ * 9.0f;
+            float r_max = R * (1.0f + 0.06f * std::sin(time_s_ * 5.0f));
+            for (int i = 0; i < pts; ++i) {
+                float t = static_cast<float>(i) / (pts - 1);
+                float th = t * 2.6f * 2.0f * kPi + rot;
+                float r = r_max * (0.06f + 0.94f * t);
+                put(r * std::cos(th), r * std::sin(th));
+            }
+            stroke = std::max(5, static_cast<int>(10 * theme_.size));
+            break;
+        }
+        case Glyph::Chevron: {  // > <
+            float s = mirror ? -1.0f : 1.0f;
+            put(-0.5f * R * s, -0.55f * R);
+            put(0.5f * R * s, 0.0f);
+            put(-0.5f * R * s, 0.55f * R);
+            stroke = std::max(7, static_cast<int>(16 * theme_.size));
+            break;
+        }
+        case Glyph::Star: {
+            float rr = R * pulse;
+            float spin = std::sin(time_s_ * 3.0f) * 0.15f;
+            for (int i = 0; i <= 10; ++i) {
+                float a = -kPi / 2 + spin + i * kPi / 5;
+                float r = (i % 2) ? rr * 0.45f : rr;
+                put(r * std::cos(a), r * std::sin(a));
+            }
+            break;
+        }
+        case Glyph::Heart: {
+            float k = R * pulse / 17.0f;
+            const int pts = 40;
+            for (int i = 0; i <= pts; ++i) {
+                float t = 2.0f * kPi * i / pts;
+                float x = 16.0f * std::pow(std::sin(t), 3.0f);
+                float y = -(13.0f * std::cos(t) - 5.0f * std::cos(2 * t) - 2.0f * std::cos(3 * t) - std::cos(4 * t));
+                put(x * k, (y + 2.0f) * k);
+            }
+            break;
+        }
+        case Glyph::Cross: {  // x x, retracing through the centre
+            float a = 0.5f * R;
+            put(-a, -a);
+            put(a, a);
+            put(0, 0);
+            put(a, -a);
+            put(-a, a);
+            stroke = std::max(7, static_cast<int>(15 * theme_.size));
+            break;
+        }
+        case Glyph::None:
+            lv_obj_add_flag(o.glyph, LV_OBJ_FLAG_HIDDEN);
+            return;
+    }
+    SetPolyline(o.glyph, p, n, stroke);
+}
+
+void EyeRenderer::LayoutExtras(EyeObjs& o, const Face& face, bool mirror, int cx, int cy, int w, int h) {
+    float sz = theme_.size;
+    float outer = mirror ? 1.0f : -1.0f;
+    if (face.blush) {
+        int bw = static_cast<int>(58 * sz), bh = static_cast<int>(22 * sz);
+        lv_obj_remove_flag(o.blush, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_size(o.blush, bw, bh);
+        lv_obj_set_pos(o.blush, cx + static_cast<int>(outer * w * 0.25f) - bw / 2, cy + h / 2 + static_cast<int>(4 * sz));
+    } else {
+        lv_obj_add_flag(o.blush, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (face.tears) {
+        // A drop wells up at the outer corner, falls and fades; the eyes are out of phase.
+        float phase = std::fmod(time_s_ * 0.9f + (mirror ? 0.5f : 0.0f), 1.0f);
+        int tw = static_cast<int>(16 * sz), th = static_cast<int>(22 * sz);
+        int x = cx + static_cast<int>(outer * w * 0.32f) - tw / 2;
+        int y = cy + h / 2 - static_cast<int>(18 * sz) + static_cast<int>(phase * phase * 110 * sz);
+        lv_obj_remove_flag(o.tear, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_size(o.tear, tw, th);
+        lv_obj_set_pos(o.tear, x, y);
+        lv_obj_set_style_bg_opa(o.tear, static_cast<lv_opa_t>(230 * (1.0f - phase)), 0);
+    } else {
+        lv_obj_add_flag(o.tear, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+void EyeRenderer::LayoutMouth(const MouthShape& m, int cx, int cy) {
+    float sz = theme_.size;
+    float a = kMouthHalfW * sz * m.w;
+    if (m.open > 0.08f) {
+        // Open: a filled shape. Smiling -> clip an ellipse to its lower half ("D" grin).
+        lv_obj_add_flag(mouth_line_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_remove_flag(mouth_box_, LV_OBJ_FLAG_HIDDEN);
+        int oh = std::max(6, static_cast<int>(60 * sz * m.open));
+        if (m.curve > 0.05f) {
+            int bw = static_cast<int>(2 * a);
+            lv_obj_set_size(mouth_box_, bw, oh);
+            lv_obj_set_pos(mouth_box_, cx - bw / 2, cy - oh / 3);
+            lv_obj_set_size(mouth_fill_, bw, oh * 2);
+            lv_obj_set_pos(mouth_fill_, 0, -oh);
+        } else {
+            int bw = std::max(oh * 3 / 4, static_cast<int>(1.4f * a));
+            lv_obj_set_size(mouth_box_, bw, oh);
+            lv_obj_set_pos(mouth_box_, cx - bw / 2, cy - oh / 2);
+            lv_obj_set_size(mouth_fill_, bw, oh);
+            lv_obj_set_pos(mouth_fill_, 0, 0);
+        }
+        return;
+    }
+    lv_obj_add_flag(mouth_box_, LV_OBJ_FLAG_HIDDEN);
+    float k = 26.0f * sz;
+    for (int i = 0; i < kMouthPts; ++i) {
+        float u = -1.0f + 2.0f * i / (kMouthPts - 1);
+        float y = m.curve * k * (1.0f - u * u);
+        if (m.cat) {
+            float v = 2.0f * std::fabs(u) - 1.0f;
+            y = 0.45f * k * (1.0f - v * v) * (m.curve >= 0 ? 1.0f : -1.0f);
+        }
+        y += m.wave * 7.0f * sz * std::sin(u * 3.0f * kPi + time_s_ * 8.0f);
+        y -= m.tilt * 12.0f * sz * u;
+        mouth_pts_[i].x = cx + a * u;
+        mouth_pts_[i].y = cy + y;
+    }
+    SetPolyline(mouth_line_, mouth_pts_, kMouthPts, std::max(5, static_cast<int>(10 * sz)));
 }
 
 void EyeRenderer::UpdateZzz(float t) {

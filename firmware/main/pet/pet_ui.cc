@@ -2,9 +2,11 @@
 
 #include <esp_random.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <string>
 
 #include "pet_controller.h"
 #include "themes.h"
@@ -12,7 +14,9 @@
 namespace pet {
 namespace {
 
-const char* kScreenNames[] = {"eyes", "menu", "clock", "dice", "coin", "ttt"};
+const char* kScreenNames[] = {"eyes", "menu", "clock", "dice", "coin", "ttt", "settime"};
+constexpr int kScreenCount = sizeof(kScreenNames) / sizeof(kScreenNames[0]);
+constexpr int kFirstYear = 2025, kYearCount = 16;
 
 float Rand01() { return static_cast<float>(esp_random() % 10000) / 10000.0f; }
 
@@ -51,7 +55,7 @@ void StyleButton(lv_obj_t* btn, uint32_t accent, lv_opa_t opa, int radius) {
 const char* ScreenName(Screen s) { return kScreenNames[static_cast<int>(s)]; }
 
 bool ScreenFromName(const std::string& name, Screen& out) {
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < kScreenCount; ++i) {
         if (name == kScreenNames[i]) {
             out = static_cast<Screen>(i);
             return true;
@@ -80,7 +84,7 @@ void PetUi::SetAccent(uint32_t rgb) {
         }
     }
     ttt_busy_ = false;
-    for (lv_obj_t** page : {&menu_, &clock_, &dice_, &coin_, &ttt_}) {
+    for (lv_obj_t** page : {&menu_, &clock_, &dice_, &coin_, &ttt_, &settime_}) {
         if (*page) {
             lv_obj_delete_async(*page);
             *page = nullptr;
@@ -118,7 +122,7 @@ lv_obj_t* PetUi::AddBackButton(lv_obj_t* page) {
 }
 
 void PetUi::Show(Screen s) {
-    lv_obj_t* pages[] = {menu_, clock_, dice_, coin_, ttt_};
+    lv_obj_t* pages[] = {menu_, clock_, dice_, coin_, ttt_, settime_};
     for (lv_obj_t* p : pages) {
         if (p) lv_obj_add_flag(p, LV_OBJ_FLAG_HIDDEN);
     }
@@ -136,6 +140,11 @@ void PetUi::Show(Screen s) {
             if (!clock_) BuildClock();
             UpdateClock();
             page = clock_;
+            break;
+        case Screen::SetTime:
+            if (!settime_) BuildSetTime();
+            LoadSetTime();
+            page = settime_;
             break;
         case Screen::Dice:
             if (!dice_) BuildDice();
@@ -227,7 +236,14 @@ void PetUi::BuildMenu() {
     rotate_btn_label_ = lv_obj_get_child(AddButton(menu_, "Rotate", [](lv_event_t* e) {
         From(e)->ctl_->CycleRotation();
     }), 0);
+    mouth_btn_label_ = lv_obj_get_child(AddButton(menu_, "Mouth", [](lv_event_t* e) {
+        From(e)->ctl_->ToggleMouth();
+    }), 0);
+    sleep_btn_label_ = lv_obj_get_child(AddButton(menu_, "Sleep", [](lv_event_t* e) {
+        From(e)->ctl_->CycleSleepMinutes();
+    }), 0);
     AddButton(menu_, "Clock", [](lv_event_t* e) { From(e)->Show(Screen::Clock); });
+    AddButton(menu_, "Set time", [](lv_event_t* e) { From(e)->Show(Screen::SetTime); });
     AddButton(menu_, "Dice", [](lv_event_t* e) { From(e)->Show(Screen::Dice); });
     AddButton(menu_, "Coin flip", [](lv_event_t* e) { From(e)->Show(Screen::Coin); });
     AddButton(menu_, "Tic-tac-toe", [](lv_event_t* e) { From(e)->Show(Screen::TicTacToe); });
@@ -244,6 +260,9 @@ void PetUi::RefreshMenu() {
     lv_label_set_text(sound_btn_label_, s.sound ? "Sound: on" : "Sound: off");
     snprintf(buf, sizeof(buf), "Rotate: %d" LV_SYMBOL_REFRESH, s.rotation);
     lv_label_set_text(rotate_btn_label_, buf);
+    lv_label_set_text(mouth_btn_label_, s.mouth ? "Mouth: on" : "Mouth: off");
+    snprintf(buf, sizeof(buf), "Sleep after: %d min", s.sleep_minutes);
+    lv_label_set_text(sleep_btn_label_, buf);
     lv_slider_set_value(bright_slider_, s.brightness, LV_ANIM_OFF);
     lv_slider_set_value(volume_slider_, s.volume, LV_ANIM_OFF);
 }
@@ -281,7 +300,7 @@ void PetUi::UpdateClock() {
     char buf[48];
     if (t.tm_year < 124) {
         lv_label_set_text(clock_time_, "--:--");
-        lv_label_set_text(clock_date_, "Set the time from your phone");
+        lv_label_set_text(clock_date_, "Menu > Set time");
     } else {
         strftime(buf, sizeof(buf), "%H:%M", &t);
         lv_label_set_text(clock_time_, buf);
@@ -299,6 +318,88 @@ void PetUi::UpdateClock() {
         snprintf(buf, sizeof(buf), "%s %d%%%s", LV_SYMBOL_BATTERY_FULL, level, charging ? " " LV_SYMBOL_CHARGE : "");
         lv_label_set_text(clock_batt_, buf);
     }
+}
+
+// ---------------------------------------------------------------- set time
+
+void PetUi::BuildSetTime() {
+    settime_ = NewPage();
+    lv_obj_t* title = lv_label_create(settime_);
+    lv_label_set_text(title, "Set time");
+    lv_obj_set_style_text_color(title, lv_color_hex(accent_), 0);
+    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 46);
+
+    auto roller = [this](const char* options, int w, int x, int y, bool big) {
+        lv_obj_t* r = lv_roller_create(settime_);
+        // Font first: the visible row count sizes the roller from the current font.
+        if (big) lv_obj_set_style_text_font(r, &lv_font_montserrat_28, 0);
+        lv_roller_set_options(r, options, LV_ROLLER_MODE_NORMAL);
+        lv_roller_set_visible_row_count(r, 3);
+        lv_obj_set_width(r, w);
+        lv_obj_set_style_bg_color(r, lv_color_black(), 0);
+        lv_obj_set_style_bg_opa(r, LV_OPA_COVER, 0);
+        lv_obj_set_style_text_color(r, lv_color_hex(0x888888), 0);
+        lv_obj_set_style_border_width(r, 0, 0);
+        lv_obj_set_style_bg_color(r, lv_color_hex(accent_), LV_PART_SELECTED);
+        lv_obj_set_style_bg_opa(r, LV_OPA_40, LV_PART_SELECTED);
+        lv_obj_set_style_text_color(r, lv_color_white(), LV_PART_SELECTED);
+        lv_obj_align(r, LV_ALIGN_CENTER, x, y);
+        return r;
+    };
+    // Options are built once; the largest list (minutes) is 60 * 3 chars.
+    std::string hours, mins, days, years;
+    char b[8];
+    for (int i = 0; i < 24; ++i) snprintf(b, sizeof(b), "%s%02d", i ? "\n" : "", i), hours += b;
+    for (int i = 0; i < 60; ++i) snprintf(b, sizeof(b), "%s%02d", i ? "\n" : "", i), mins += b;
+    for (int i = 1; i <= 31; ++i) snprintf(b, sizeof(b), "%s%d", i > 1 ? "\n" : "", i), days += b;
+    for (int i = 0; i < kYearCount; ++i) snprintf(b, sizeof(b), "%s%d", i ? "\n" : "", kFirstYear + i), years += b;
+
+    roll_hour_ = roller(hours.c_str(), 96, -58, -58, true);
+    roll_min_ = roller(mins.c_str(), 96, 58, -58, true);
+    lv_obj_t* colon = lv_label_create(settime_);
+    lv_label_set_text(colon, ":");
+    lv_obj_set_style_text_font(colon, &lv_font_montserrat_28, 0);
+    lv_obj_align(colon, LV_ALIGN_CENTER, 0, -60);
+    roll_day_ = roller(days.c_str(), 70, -112, 70, false);
+    roll_mon_ = roller("Jan\nFeb\nMar\nApr\nMay\nJun\nJul\nAug\nSep\nOct\nNov\nDec", 84, -18, 70, false);
+    roll_year_ = roller(years.c_str(), 100, 92, 70, false);
+
+    lv_obj_t* save = AddButton(settime_, "Save", [](lv_event_t* e) { From(e)->SaveSetTime(); }, 130, 54);
+    lv_obj_align(save, LV_ALIGN_BOTTOM_MID, -72, -40);
+    lv_obj_t* back = AddButton(settime_, "Back", [](lv_event_t* e) { From(e)->Show(Screen::Menu); }, 130, 54);
+    lv_obj_align(back, LV_ALIGN_BOTTOM_MID, 72, -40);
+}
+
+void PetUi::LoadSetTime() {
+    time_t now = time(nullptr);
+    struct tm t;
+    localtime_r(&now, &t);
+    if (t.tm_year + 1900 < kFirstYear) {  // never set: start from a sensible date
+        t = {};
+        t.tm_year = kFirstYear + 1 - 1900;
+        t.tm_mday = 1;
+        t.tm_hour = 12;
+    }
+    int year_idx = std::max(0, std::min(kYearCount - 1, t.tm_year + 1900 - kFirstYear));
+    lv_roller_set_selected(roll_hour_, t.tm_hour, LV_ANIM_OFF);
+    lv_roller_set_selected(roll_min_, t.tm_min, LV_ANIM_OFF);
+    lv_roller_set_selected(roll_day_, t.tm_mday - 1, LV_ANIM_OFF);
+    lv_roller_set_selected(roll_mon_, t.tm_mon, LV_ANIM_OFF);
+    lv_roller_set_selected(roll_year_, year_idx, LV_ANIM_OFF);
+}
+
+void PetUi::SaveSetTime() {
+    int year = kFirstYear + static_cast<int>(lv_roller_get_selected(roll_year_));
+    int month = static_cast<int>(lv_roller_get_selected(roll_mon_)) + 1;
+    int day = static_cast<int>(lv_roller_get_selected(roll_day_)) + 1;
+    static const int kDays[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    bool leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    int max_day = kDays[month - 1] + (month == 2 && leap ? 1 : 0);
+    day = std::min(day, max_day);
+    ctl_->SetLocalTime(year, month, day, static_cast<int>(lv_roller_get_selected(roll_hour_)),
+                       static_cast<int>(lv_roller_get_selected(roll_min_)));
+    ctl_->PlaySfx(Sound::Happy);
+    Show(Screen::Clock);
 }
 
 // ---------------------------------------------------------------- dice

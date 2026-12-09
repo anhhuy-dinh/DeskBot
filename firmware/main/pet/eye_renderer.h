@@ -33,13 +33,24 @@ public:
     void Blink();
     void SetVisible(bool visible);
     bool visible() const { return visible_; }
+    // Draws a mouth under the eyes (eyes move up a little to make room).
+    void SetMouthEnabled(bool enabled);
 
 private:
+    static constexpr int kMaxGlyphPts = 64;
+    static constexpr int kMouthPts = 25;
+
     struct EyeObjs {
-        lv_obj_t* eye = nullptr;
+        lv_obj_t* eye = nullptr;  // filled with the shadow colour
+        lv_obj_t* mid = nullptr;  // half-shadow band
+        lv_obj_t* lit = nullptr;  // lit face of the eye; leaves a shadow crescent bottom-right
         lv_obj_t* glint = nullptr;
         lv_obj_t* top_lid = nullptr;
         lv_obj_t* bottom_lid = nullptr;
+        lv_obj_t* glyph = nullptr;  // lv_line for symbol eyes
+        lv_obj_t* tear = nullptr;
+        lv_obj_t* blush = nullptr;
+        lv_point_precise_t pts[kMaxGlyphPts];
     };
 
     static void TimerCb(lv_timer_t* t);
@@ -48,6 +59,11 @@ private:
     void LayoutEye(EyeObjs& o, const EyeShape& s, bool mirror, int cx, int cy, float extra_h,
                    bool glint);
     void ApplyColors();
+    void LayoutGlyph(EyeObjs& o, const Face& face, bool mirror, int cx, int cy, float scale);
+    void LayoutExtras(EyeObjs& o, const Face& face, bool mirror, int cx, int cy, int w, int h);
+    void LayoutMouth(const MouthShape& m, int cx, int cy);
+    // Sets an lv_line from absolute root coordinates, sizing the object to just the stroke.
+    static void SetPolyline(lv_obj_t* line, lv_point_precise_t* pts, int n, int stroke);
     void UpdateZzz(float t);
     static float Rand01();
 
@@ -64,6 +80,12 @@ private:
     uint32_t react_until_ = 0;
 
     EyeShape cur_left_{}, cur_right_{};
+    MouthShape cur_mouth_{};
+    bool mouth_enabled_ = true;
+    lv_obj_t* mouth_line_ = nullptr;
+    lv_obj_t* mouth_box_ = nullptr;   // clips mouth_fill_ to make a "D" grin
+    lv_obj_t* mouth_fill_ = nullptr;
+    lv_point_precise_t mouth_pts_[kMouthPts];
     bool accent_ = false;
 
     // gaze

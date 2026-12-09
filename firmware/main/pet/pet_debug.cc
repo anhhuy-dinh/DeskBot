@@ -12,7 +12,11 @@
 #include <esp_log.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include <esp_system.h>
+#include <esp_wifi.h>
 #include <mbedtls/base64.h>
+#include <ssid_manager.h>
+#include <wifi_manager.h>
 
 #include <cstdio>
 #include <cstring>
@@ -49,6 +53,38 @@ void PrintSnapshot() {
     fflush(stdout);
 }
 
+// Lists the 2.4 GHz networks the radio can see. The station consumes scan results itself, so
+// it is paused for the scan and restarted afterwards.
+void PrintScan() {
+    auto& wm = WifiManager::GetInstance();
+    bool was_station = wm.IsInitialized() && !wm.IsConfigMode();
+    if (was_station) {
+        wm.StopStation();
+        vTaskDelay(pdMS_TO_TICKS(1500));
+    }
+    esp_wifi_set_mode(WIFI_MODE_STA);
+    esp_wifi_start();
+    wifi_scan_config_t cfg = {};
+    cfg.show_hidden = true;
+    esp_err_t err = esp_wifi_scan_start(&cfg, true);
+    if (err != ESP_OK) {
+        printf("SCAN failed: %s\n", esp_err_to_name(err));
+    } else {
+        uint16_t n = 30;
+        static wifi_ap_record_t recs[30];
+        esp_wifi_scan_get_ap_records(&n, recs);
+        for (uint16_t i = 0; i < n; ++i) {
+            printf("SCAN '%s' ch=%d rssi=%d auth=%d\n", reinterpret_cast<const char*>(recs[i].ssid),
+                   recs[i].primary, recs[i].rssi, recs[i].authmode);
+        }
+        printf("SCAN done (%d)\n", n);
+    }
+    if (was_station) {
+        esp_wifi_stop();
+        wm.StartStation();
+    }
+}
+
 void Handle(char* line) {
     char* arg = strchr(line, ' ');
     if (arg) *arg++ = '\0';
@@ -68,6 +104,23 @@ void Handle(char* line) {
         pc.DebugImu();
     } else if (strcmp(line, "status") == 0) {
         printf("STATUS %s\n", pc.StatusJson().c_str());
+    } else if (strcmp(line, "scan") == 0) {
+        PrintScan();
+    } else if (strcmp(line, "wifi") == 0) {
+        // "wifi <ssid> <password>": the password is the last word, so SSIDs may contain spaces.
+        // Saved to NVS like the setup portal does; the board reboots and joins it.
+        size_t sp = a.rfind(' ');
+        std::string ssid = sp == std::string::npos ? a : a.substr(0, sp);
+        std::string pass = sp == std::string::npos ? "" : a.substr(sp + 1);
+        if (ssid.empty() || ssid.size() > 32 || pass.size() > 64) {
+            printf("usage: wifi <ssid> <password>\n");
+        } else {
+            SsidManager::GetInstance().AddSsid(ssid, pass);
+            printf("WIFI saved '%s', rebooting\n", ssid.c_str());
+            fflush(stdout);
+            vTaskDelay(pdMS_TO_TICKS(300));
+            esp_restart();
+        }
     } else if (line[0]) {
         printf("unknown command: %s\n", line);
     }
@@ -75,7 +128,7 @@ void Handle(char* line) {
 }
 
 void ConsoleTask(void*) {
-    char line[96];
+    char line[128];
     size_t len = 0;
     while (true) {
         int c = fgetc(stdin);

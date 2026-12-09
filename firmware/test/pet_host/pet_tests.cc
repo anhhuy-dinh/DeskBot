@@ -5,6 +5,7 @@
 
 #include "expressions.h"
 #include "mood.h"
+#include "sfx.h"
 #include "motion_detector.h"
 #include "themes.h"
 #include "tictactoe.h"
@@ -52,8 +53,8 @@ static void TestTicTacToeUnbeatable() {
 
 static void TestExpressionNames() {
     CHECK(ExpressionFromName("happy") == Expression::Happy);
-    CHECK(ExpressionFromName("crying") == Expression::Sad);
-    CHECK(ExpressionFromName("loving") == Expression::Love);
+    CHECK(ExpressionFromName("crying") == Expression::Cry);
+    CHECK(ExpressionFromName("loving") == Expression::HeartEyes);
     CHECK(ExpressionFromName("nonsense") == Expression::Neutral);
     for (int i = 0; i < (int)Expression::kCount; ++i) {
         auto e = static_cast<Expression>(i);
@@ -168,10 +169,10 @@ static void TestMood() {
     CHECK(!m.Asleep(now + cfg.sleep_ms + 20));
     // Lots of petting makes it happy and loving.
     for (int i = 0; i < 4; ++i) r = m.OnStimulus(Stimulus::Pet, now + 200000 + i);
-    CHECK(r.expr == Expression::Love);
+    CHECK(r.expr == Expression::Love || r.expr == Expression::HeartEyes || r.expr == Expression::Shy);
     CHECK(m.BaseExpression(now + 200010) == Expression::Happy);
-    // Third shake within 20 s makes it angry.
-    m.OnStimulus(Stimulus::Shake, 300000);
+    // Shaking spins the eyes into a vortex; the third shake within 20 s makes it angry.
+    CHECK(m.OnStimulus(Stimulus::Shake, 300000).expr == Expression::Vortex);
     m.OnStimulus(Stimulus::Shake, 301000);
     CHECK(m.OnStimulus(Stimulus::Shake, 302000).expr == Expression::Angry);
     // Upside down keeps it scared until upright.
@@ -181,7 +182,32 @@ static void TestMood() {
     CHECK(m.BaseExpression(401500) != Expression::Scared);
 }
 
+static void TestSfx() {
+    // Every sound renders, stays inside 16-bit range without hard clipping, and is short.
+    for (int i = 1; i <= static_cast<int>(Sound::Sparkle); ++i) {
+        auto pcm = SynthesizeSfx(static_cast<Sound>(i), 24000, 7);
+        CHECK(!pcm.empty());
+        CHECK(pcm.size() < 24000 * 2);  // under 2 s
+        int peak = 0;
+        for (int16_t v : pcm) peak = std::max(peak, std::abs(static_cast<int>(v)));
+        CHECK(peak > 1000 && peak < 32767);
+    }
+    CHECK(SynthesizeSfx(Sound::None, 24000).empty());
+}
+
+static void TestFaces() {
+    // New expressions carry their special visuals.
+    CHECK(FaceFor(Expression::Vortex).glyph == Glyph::Spiral);
+    CHECK(FaceFor(Expression::Cry).tears);
+    CHECK(FaceFor(Expression::Yawn).mouth.open > 0.9f);
+    MouthShape a = FaceFor(Expression::Sad).mouth, b = FaceFor(Expression::Happy).mouth;
+    MouthShape mid = Lerp(a, b, 0.5f);
+    CHECK(mid.curve > a.curve && mid.curve < b.curve);
+}
+
 int main() {
+    TestSfx();
+    TestFaces();
     TestTicTacToeUnbeatable();
     TestExpressionNames();
     TestTouchGestures();

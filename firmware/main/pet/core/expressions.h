@@ -22,11 +22,36 @@ enum class Expression : uint8_t {
     Wink,
     Scared,
     Bored,
+    Laugh,       // > < eyes, big open grin
+    Starstruck,  // star eyes
+    HeartEyes,   // heart eyes
+    KnockedOut,  // x x eyes
+    Vortex,      // spinning spiral eyes (shaken)
+    Smug,
+    Suspicious,
+    Shy,         // looks away, blushing
+    Cry,         // sad with falling tears
+    Annoyed,     // -_-
+    Mischief,
+    Yawn,
     kCount,
 };
 
 // Extra procedural motion layered on top of the eye shape.
 enum class Motion : uint8_t { None, Bounce, Shiver, Spin, Float };
+
+// Eyes can be replaced by a drawn symbol (outline strokes in the eye colour).
+enum class Glyph : uint8_t { None, Spiral, Chevron, Star, Heart, Cross };
+
+// Mouth below the eyes. A stroked curve when closed, a filled shape when open.
+struct MouthShape {
+    float w = 0.8f;      // width scale (1 = 84 px at theme size 1)
+    float curve = 0.15f; // -1 frown .. +1 smile; when open, >0 gives a "D" grin, <=0 an "O"
+    float open = 0.0f;   // 0 closed .. 1 wide open
+    float wave = 0.0f;   // 0..1 wobbly squiggle (dizzy, scared)
+    float tilt = 0.0f;   // -1..1 raises the right (+) or left (-) corner: smirk
+    bool cat = false;    // "w" shaped mouth
+};
 
 // One eye. Sizes are relative to the theme's base eye size; lids are fractions of eye height.
 struct EyeShape {
@@ -49,6 +74,10 @@ struct Face {
     float gaze_y = 0.0f;
     bool allow_saccades = true;
     bool allow_blink = true;
+    Glyph glyph = Glyph::None;
+    bool blush = false;
+    bool tears = false;
+    MouthShape mouth{};
 };
 
 const Face& FaceFor(Expression e);
@@ -60,6 +89,8 @@ Expression ExpressionFromName(std::string_view name);
 
 // Linear blend between two shapes, t in [0, 1].
 EyeShape Lerp(const EyeShape& a, const EyeShape& b, float t);
+
+MouthShape Lerp(const MouthShape& a, const MouthShape& b, float t);
 
 // Frame-rate independent exponential approach factor: fraction of the remaining distance
 // to cover in dt seconds when `speed` is the response rate (1/s).

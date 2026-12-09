@@ -26,7 +26,10 @@ enum class Stimulus : uint8_t {
     GameDraw,
 };
 
-enum class Sound : uint8_t { None, Pop, Happy, Alert, Dizzy, Sad };
+enum class Sound : uint8_t {
+    None, Pop, Happy, Alert, Dizzy, Sad,
+    Boing, Giggle, SlideUp, SlideDown, Raspberry, Chirp, Wobble, Yawn, Bonk, Sparkle,
+};
 
 struct Reaction {
     bool valid = false;
@@ -72,7 +75,7 @@ private:
     int taps_in_window_ = 0;
     uint32_t shake_window_start_ = 0;
     int shakes_in_window_ = 0;
-    int knock_toggle_ = 0;
+    uint32_t variant_ = 0;  // rotates through alternative reactions so they stay fresh
 };
 
 }  // namespace pet

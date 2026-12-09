@@ -789,6 +789,26 @@ void AudioService::PlaySound(const std::string_view& ogg) {
     demuxer->Process(buf, size);
 }
 
+bool AudioService::PlayPcm(std::vector<int16_t>&& pcm) {
+    if (pcm.empty()) return true;
+    const int rate = codec_->output_sample_rate();
+    const size_t chunk = static_cast<size_t>(rate > 0 ? rate : 24000) * 60 / 1000;  // 60 ms
+    for (size_t off = 0; off < pcm.size(); off += chunk) {
+        AudioTask task;
+        task.type = kAudioTaskTypeDecodeToPlaybackQueue;
+        task.pcm.assign(pcm.begin() + off, pcm.begin() + std::min(pcm.size(), off + chunk));
+        std::unique_lock<std::mutex> lock(audio_queue_mutex_);
+        audio_queue_cv_.wait(lock, [this]() {
+            return service_stopped_.load() || !audio_playback_queue_.full();
+        });
+        if (service_stopped_.load()) return false;
+        playback_drained_notified_ = false;
+        audio_playback_queue_.push_back(std::move(task));
+        audio_queue_cv_.notify_all();
+    }
+    return true;
+}
+
 bool AudioService::IsIdle() {
     std::lock_guard<std::mutex> lock(audio_queue_mutex_);
     return audio_encode_queue_.empty() && IsPlaybackDrainedLocked() && audio_testing_queue_.empty();

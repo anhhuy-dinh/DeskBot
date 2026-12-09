@@ -12,7 +12,7 @@
 
 namespace pet {
 
-enum class Screen : uint8_t { Eyes, Menu, Clock, Dice, Coin, TicTacToe };
+enum class Screen : uint8_t { Eyes, Menu, Clock, Dice, Coin, TicTacToe, SetTime };
 
 const char* ScreenName(Screen s);
 bool ScreenFromName(const std::string& name, Screen& out);
@@ -35,6 +35,9 @@ private:
     lv_obj_t* AddBackButton(lv_obj_t* page);
     void BuildMenu();
     void BuildClock();
+    void BuildSetTime();
+    void LoadSetTime();
+    void SaveSetTime();
     void BuildDice();
     void BuildCoin();
     void BuildTicTacToe();
@@ -59,6 +62,8 @@ private:
     lv_obj_t* theme_btn_label_ = nullptr;
     lv_obj_t* sound_btn_label_ = nullptr;
     lv_obj_t* rotate_btn_label_ = nullptr;
+    lv_obj_t* mouth_btn_label_ = nullptr;
+    lv_obj_t* sleep_btn_label_ = nullptr;
     lv_obj_t* bright_slider_ = nullptr;
     lv_obj_t* volume_slider_ = nullptr;
 
@@ -67,6 +72,13 @@ private:
     lv_obj_t* clock_date_ = nullptr;
     lv_obj_t* clock_batt_ = nullptr;
     lv_timer_t* clock_timer_ = nullptr;
+
+    lv_obj_t* settime_ = nullptr;
+    lv_obj_t* roll_hour_ = nullptr;
+    lv_obj_t* roll_min_ = nullptr;
+    lv_obj_t* roll_day_ = nullptr;
+    lv_obj_t* roll_mon_ = nullptr;
+    lv_obj_t* roll_year_ = nullptr;
 
     lv_obj_t* dice_ = nullptr;
     lv_obj_t* die_ = nullptr;

@@ -18,7 +18,6 @@
 #include <ctime>
 
 #include "application.h"
-#include "assets/lang_config.h"
 #include "audio_codec.h"
 #include "backlight.h"
 #include "board.h"
@@ -26,6 +25,7 @@
 #include "pet_display.h"
 #include "qmi8658.h"
 #include "settings.h"
+#include "sfx.h"
 #include "wifi_manager.h"
 
 #define TAG "PetController"
@@ -108,10 +108,13 @@ void PetController::Start(const PetHal& hal) {
         theme_index_ = idx;
         ApplyTheme(themes_[idx]);
         InstallTouchHandler();
+        hal_.display->eyes().SetMouthEnabled(settings_.mouth);
         hal_.display->eyes().React(Expression::Joy, 1500);  // hello!
     }
 
     started_ = true;
+    sfx_queue_ = xQueueCreate(4, sizeof(uint8_t));
+    xTaskCreatePinnedToCore(SfxTaskEntry, "pet_sfx", 4096, this, 3, nullptr, 0);
     xTaskCreatePinnedToCore(TaskEntry, "pet", 6144, this, 4, nullptr, 0);
     StartDebugConsole(hal_.display);
     ESP_LOGI(TAG, "Pet started (theme=%s, sd=%d)", settings_.theme.c_str(), sd_mounted_);
@@ -124,6 +127,7 @@ void PetController::LoadSettings() {
     settings_.sound = s.GetBool("sound", settings_.sound);
     settings_.sleep_minutes = s.GetInt("sleep_min", settings_.sleep_minutes);
     settings_.rotation = s.GetInt("rotation", settings_.rotation);
+    settings_.mouth = s.GetBool("mouth", settings_.mouth);
     settings_.brightness = Settings("display").GetInt("brightness", 75);
     if (auto codec = Board::GetInstance().GetAudioCodec()) settings_.volume = codec->output_volume();
 }
@@ -311,6 +315,51 @@ void PetController::SetTime(int64_t epoch_s, int tz_offset_min) {
     ESP_LOGI(TAG, "Time set (tz %+d min)", tz_offset_min);
 }
 
+void PetController::SetLocalTime(int year, int month, int day, int hour, int minute) {
+    struct tm t = {};
+    t.tm_year = year - 1900;
+    t.tm_mon = month - 1;
+    t.tm_mday = day;
+    t.tm_hour = hour;
+    t.tm_min = minute;
+    t.tm_isdst = -1;
+    time_t epoch = mktime(&t);  // interprets the fields in the configured time zone
+    if (epoch < 0) return;
+    struct timeval tv = {.tv_sec = epoch, .tv_usec = 0};
+    settimeofday(&tv, nullptr);
+    if (rtc_) rtc_->SaveSystemTime();
+    ESP_LOGI(TAG, "Time set on device: %04d-%02d-%02d %02d:%02d", year, month, day, hour, minute);
+}
+
+void PetController::SetMouth(bool on) {
+    {
+        std::lock_guard<std::mutex> g(state_mutex_);
+        settings_.mouth = on;
+    }
+    Settings(kSettingsNs, true).SetBool("mouth", on);
+    if (hal_.display) {
+        DisplayLockGuard lock(hal_.display);
+        hal_.display->eyes().SetMouthEnabled(on);
+        ui_.RefreshMenu();
+    }
+}
+
+void PetController::CycleSleepMinutes() {
+    static const int kOptions[] = {1, 3, 5, 10, 30, 60};
+    int cur = settings().sleep_minutes, next = kOptions[0];
+    for (int o : kOptions) {
+        if (o > cur) {
+            next = o;
+            break;
+        }
+    }
+    SetSleepMinutes(next);
+    if (hal_.display) {
+        DisplayLockGuard lock(hal_.display);
+        ui_.RefreshMenu();
+    }
+}
+
 void PetController::RequestWifiConfig() { Post({MsgKind::WifiConfig, 0, 0}); }
 
 void PetController::EnterWifiConfigNow() {
@@ -327,23 +376,29 @@ bool PetController::Battery(int& level, bool& charging) {
 }
 
 void PetController::PlaySfx(Sound s) {
-    // Decoding can block while the audio queue is full, so sounds are played by the pet
-    // task outside any display lock.
-    if (s != Sound::None) Post({MsgKind::Sound, static_cast<uint8_t>(s), 0});
+    if (s == Sound::None || !sfx_queue_) return;
+    uint8_t code = static_cast<uint8_t>(s);
+    xQueueSend(sfx_queue_, &code, 0);  // drop the sound if several are already waiting
+}
+
+void PetController::SfxTaskEntry(void* arg) {
+    auto* self = static_cast<PetController*>(arg);
+    uint8_t code;
+    while (true) {
+        if (xQueueReceive(self->sfx_queue_, &code, portMAX_DELAY) == pdTRUE) {
+            self->PlaySoundNow(static_cast<Sound>(code));
+        }
+    }
 }
 
 void PetController::PlaySoundNow(Sound s) {
     if (!settings().sound) return;
-    std::string_view ogg;
-    switch (s) {
-        case Sound::Pop: ogg = Lang::Sounds::OGG_POPUP; break;
-        case Sound::Happy: ogg = Lang::Sounds::OGG_SUCCESS; break;
-        case Sound::Alert: ogg = Lang::Sounds::OGG_EXCLAMATION; break;
-        case Sound::Dizzy: ogg = Lang::Sounds::OGG_VIBRATION; break;
-        case Sound::Sad: ogg = Lang::Sounds::OGG_VIBRATION; break;
-        case Sound::None: return;
-    }
-    Application::GetInstance().PlaySound(ogg);
+    auto codec = Board::GetInstance().GetAudioCodec();
+    if (!codec) return;
+    int rate = codec->output_sample_rate() > 0 ? codec->output_sample_rate() : 24000;
+    // Procedural sound effects (core/sfx.cc): no audio files, a little random pitch each time.
+    auto pcm = SynthesizeSfx(s, rate, esp_random());
+    Application::GetInstance().GetAudioService().PlayPcm(std::move(pcm));
 }
 
 // ------------------------------------------------------------------ messages
@@ -582,6 +637,7 @@ void PetController::EverySecond(uint32_t now) {
         ui_.Show(Screen::Eyes);
     }
     hal_.display->eyes().SetBaseExpression(base);
+    if (ui_.current() == Screen::Eyes) IdleQuirks(base, asleep, now);
     if (asleep && !dimmed_ && ui_.current() == Screen::Eyes) {
         dimmed_ = true;
         if (hal_.backlight) hal_.backlight->SetBrightness(kSleepBrightness);
@@ -589,6 +645,33 @@ void PetController::EverySecond(uint32_t now) {
         dimmed_ = false;
         if (hal_.backlight) hal_.backlight->SetBrightness(brightness);
     }
+}
+
+// Small signs of life while nobody is playing: a yawn when getting sleepy and the odd
+// glance, smirk or giggle. Called with the display lock held; does not count as interaction.
+void PetController::IdleQuirks(Expression base, bool asleep, uint32_t now) {
+    auto& eyes = hal_.display->eyes();
+    if (base == Expression::Sleepy && last_base_ != Expression::Sleepy) {
+        eyes.React(Expression::Yawn, 2600);
+        PlaySfx(Sound::Yawn);
+    }
+    last_base_ = base;
+    if (asleep || base == Expression::Sleepy || eyes.current() != eyes.base()) return;
+    if (next_quirk_ == 0) next_quirk_ = now + 20000;
+    if (static_cast<int32_t>(now - next_quirk_) < 0) return;
+    next_quirk_ = now + 25000 + esp_random() % 35000;  // every 25-60 s
+    struct Quirk {
+        Expression e;
+        Sound s;
+    };
+    static const Quirk kQuirks[] = {
+        {Expression::Suspicious, Sound::None}, {Expression::Smug, Sound::None},
+        {Expression::Thinking, Sound::None},   {Expression::Mischief, Sound::Giggle},
+        {Expression::Wink, Sound::Chirp},      {Expression::Confused, Sound::None},
+    };
+    const Quirk& q = kQuirks[esp_random() % (sizeof(kQuirks) / sizeof(kQuirks[0]))];
+    eyes.React(q.e, 2200);
+    PlaySfx(q.s);
 }
 
 // ------------------------------------------------------------------ status / debug
@@ -634,6 +717,7 @@ std::string PetController::StatusJson() {
     cJSON_AddNumberToObject(root, "volume", st.volume);
     cJSON_AddBoolToObject(root, "sound", st.sound);
     cJSON_AddNumberToObject(root, "sleep_minutes", st.sleep_minutes);
+    cJSON_AddBoolToObject(root, "mouth", st.mouth);
     cJSON_AddBoolToObject(root, "sd", sd_mounted_);
     cJSON_AddBoolToObject(root, "imu", imu_ && imu_->ok());
     cJSON_AddNumberToObject(root, "time", static_cast<double>(time(nullptr)));

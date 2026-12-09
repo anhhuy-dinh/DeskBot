@@ -50,6 +50,7 @@ struct PetSettings {
     bool sound = true;
     int sleep_minutes = 3;  // idle minutes until asleep (bored/sleepy at 1/3 and 2/3)
     int rotation = 90;      // clockwise screen rotation; 90 suits the standard desk case
+    bool mouth = true;      // draw a mouth under the eyes
 };
 
 class PetController {
@@ -78,6 +79,11 @@ public:
     void SetRotation(int degrees_cw);
     void CycleRotation() { SetRotation(settings_.rotation + 90); }
     void SetTime(int64_t epoch_s, int tz_offset_min);
+    // Sets the clock from the on-device time picker (local time); saved to the RTC.
+    void SetLocalTime(int year, int month, int day, int hour, int minute);
+    void SetMouth(bool on);
+    void ToggleMouth() { SetMouth(!settings().mouth); }
+    void CycleSleepMinutes();
     void RequestWifiConfig();
     std::vector<std::string> ThemeNames() const;
 
@@ -109,6 +115,8 @@ private:
     void Post(const Msg& m);
     void HandleMsg(const Msg& m, uint32_t now);
     void PlaySoundNow(Sound s);
+    static void SfxTaskEntry(void* arg);
+    void IdleQuirks(Expression base, bool asleep, uint32_t now);
     void EnterWifiConfigNow();
     void HandleGesture(TouchGesture g, uint32_t now);
     void HandleMotion(MotionEvent e, uint32_t now);
@@ -125,6 +133,9 @@ private:
     PetHal hal_{};
     bool started_ = false;
     QueueHandle_t queue_ = nullptr;
+    QueueHandle_t sfx_queue_ = nullptr;  // sounds play on their own task so the pet never stalls
+    Expression last_base_ = Expression::Neutral;
+    uint32_t next_quirk_ = 0;
     // Guards settings_ and mood_, which the pet, LVGL, httpd and console tasks all touch.
     // Never take the display lock while holding it.
     mutable std::mutex state_mutex_;
