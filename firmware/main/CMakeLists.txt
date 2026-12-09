@@ -458,6 +458,11 @@ elseif(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_AMOLED_1_75)
     set(BUILTIN_TEXT_FONT font_noto_sans_basic_30_4)
     set(BUILTIN_ICON_FONT font_material_symbols_30_4)
     set(DEFAULT_EMOJI_COLLECTION noto-color-emoji_64)
+elseif(CONFIG_BOARD_TYPE_DESKBOT_AMOLED_1_75)
+    set(BOARD_DIR "deskbot/deskbot-amoled-1.75")
+    set(BUILTIN_TEXT_FONT font_noto_sans_basic_30_4)
+    set(BUILTIN_ICON_FONT font_material_symbols_30_4)
+    set(DEFAULT_EMOJI_COLLECTION noto-color-emoji_64)
 elseif(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_AMOLED_1_75C)
     set(BOARD_DIR "waveshare/esp32-s3-touch-amoled-1.75")
     set(BUILTIN_TEXT_FONT font_noto_sans_basic_30_4)
@@ -1009,6 +1014,18 @@ file(GLOB BOARD_SOURCES
 )
 list(APPEND SOURCES ${BOARD_SOURCES})
 
+set(PET_PRIV_REQUIRES "")
+# DeskBot pet layer (eyes, motion, mood, games, web settings) - only for the DeskBot board
+if(CONFIG_BOARD_TYPE_DESKBOT_AMOLED_1_75)
+    file(GLOB PET_SOURCES
+        ${CMAKE_CURRENT_SOURCE_DIR}/pet/*.cc
+        ${CMAKE_CURRENT_SOURCE_DIR}/pet/core/*.cc
+    )
+    list(APPEND SOURCES ${PET_SOURCES})
+    list(APPEND INCLUDE_DIRS ${CMAKE_CURRENT_SOURCE_DIR}/pet ${CMAKE_CURRENT_SOURCE_DIR}/pet/core)
+    set(PET_PRIV_REQUIRES esp_http_server esp_driver_sdmmc sdmmc espressif__mdns)
+endif()
+
 # Select one audio engine for each chip family
 if(CONFIG_IDF_TARGET_ESP32S3 OR CONFIG_IDF_TARGET_ESP32P4 OR CONFIG_IDF_TARGET_ESP32S31)
     list(APPEND SOURCES "audio/engines/afe_audio_engine.cc")
@@ -1242,6 +1259,7 @@ idf_component_register(SRCS ${SOURCES}
                         fatfs
                         xiaozhi-fonts
                         ${MAIN_PRIV_REQUIRES_EXTRA}
+                        ${PET_PRIV_REQUIRES}
                     )
 
 # Keep project-owned C++ on GNU C++23. ESP-IDF 6 may default to a newer

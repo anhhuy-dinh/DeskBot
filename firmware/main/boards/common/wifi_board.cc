@@ -55,7 +55,7 @@ void WifiBoard::StartNetwork() {
 
     // Initialize WiFi manager
     WifiManagerConfig config;
-    config.ssid_prefix = "Xiaozhi";
+    config.ssid_prefix = WifiNamePrefix();
     config.language = Lang::CODE;
     config.advanced_groups = MakeXiaozhiPortalSettings();
 
@@ -106,6 +106,8 @@ void WifiBoard::TryWifiConnect() {
         ESP_LOGI(TAG, "Starting WiFi connection attempt");
         esp_timer_start_once(connect_timer_, CONNECT_TIMEOUT_SEC * 1000000ULL);
         WifiManager::GetInstance().StartStation();
+    } else if (!AutoEnterWifiConfigMode()) {
+        ESP_LOGI(TAG, "No SSID configured, staying offline");
     } else {
         // No SSID configured, enter config mode
         // Wait for the board version to be shown
@@ -164,6 +166,10 @@ void WifiBoard::OnWifiConnectTimeout(void* arg) {
     ESP_LOGW(TAG, "WiFi connection timeout, entering config mode");
 
     WifiManager::GetInstance().StopStation();
+    if (!board->AutoEnterWifiConfigMode()) {
+        ESP_LOGW(TAG, "Staying offline (auto config mode disabled)");
+        return;
+    }
     board->StartWifiConfigMode();
 }
 

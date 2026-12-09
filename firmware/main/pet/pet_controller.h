@@ -1,0 +1,149 @@
+// DeskBot pet controller: owns the pet's senses (touch, IMU, button), mood, UI screens and
+// settings, and drives the eyes. Runs its own FreeRTOS task; other tasks post messages.
+#pragma once
+
+#include <driver/gpio.h>
+#include <driver/i2c_master.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
+
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include "expressions.h"
+#include "mood.h"
+#include "motion_detector.h"
+#include "pet_ui.h"
+#include "pet_web.h"
+#include "themes.h"
+#include "touch_gesture.h"
+
+class Backlight;
+
+namespace pet {
+
+class PetDisplay;
+class Qmi8658;
+class Pcf85063;
+
+struct PetHal {
+    i2c_master_bus_handle_t i2c_bus = nullptr;
+    uint8_t imu_addr = 0x6B;
+    gpio_num_t imu_int_gpio = GPIO_NUM_NC;
+    gpio_num_t sd_clk = GPIO_NUM_NC;
+    gpio_num_t sd_cmd = GPIO_NUM_NC;
+    gpio_num_t sd_d0 = GPIO_NUM_NC;
+    PetDisplay* display = nullptr;
+    Backlight* backlight = nullptr;
+    std::function<void()> enter_wifi_config;
+    std::function<bool(int&, bool&)> battery;  // level %, charging
+};
+
+struct PetSettings {
+    std::string name = "DeskBot";
+    std::string theme = "aqua";
+    int brightness = 80;
+    int volume = 60;
+    bool sound = true;
+    int sleep_minutes = 3;  // idle minutes until asleep (bored/sleepy at 1/3 and 2/3)
+    int rotation = 90;      // clockwise screen rotation; 90 suits the standard desk case
+};
+
+class PetController {
+public:
+    static PetController& GetInstance();
+
+    void Start(const PetHal& hal);
+    bool started() const { return started_; }
+
+    // ---- thread-safe entry points (post to the pet task) ----
+    void OnButtonClick();
+    void PostStimulus(Stimulus s);
+    void PostExpression(Expression e, uint32_t hold_ms);
+    void PostScreen(Screen s);
+
+    // ---- settings (any task; take the display lock internally) ----
+    const PetSettings& settings() const { return settings_; }
+    void CycleTheme();
+    bool SetThemeByName(const std::string& name, bool persist);
+    void SetBrightness(int value, bool persist);
+    void SetVolume(int value, bool persist);
+    void SetSound(bool on);
+    void ToggleSound() { SetSound(!settings_.sound); }
+    void SetName(const std::string& name);
+    void SetSleepMinutes(int minutes);
+    void SetRotation(int degrees_cw);
+    void CycleRotation() { SetRotation(settings_.rotation + 90); }
+    void SetTime(int64_t epoch_s, int tz_offset_min);
+    void RequestWifiConfig();
+    std::vector<std::string> ThemeNames() const;
+
+    // ---- used by the UI (LVGL context) ----
+    void OnScreenChanged(Screen s);
+    void OnGameResult(Stimulus result);
+    void PlaySfx(Sound s);
+    bool Battery(int& level, bool& charging);
+
+    // ---- status / debug ----
+    std::string StatusJson();
+    void DebugExpression(const std::string& name);
+    void DebugEvent(const std::string& name);
+    void DebugScreen(const std::string& name);
+    void DebugImu();
+    bool sd_mounted() const { return sd_mounted_; }
+
+private:
+    enum class MsgKind : uint8_t { Gesture, Stimulus, Motion, Expression, Screen, Button };
+    struct Msg {
+        MsgKind kind;
+        uint8_t code;
+        uint16_t arg;
+    };
+
+    PetController() = default;
+    static void TaskEntry(void* arg);
+    void Task();
+    void Post(const Msg& m);
+    void HandleMsg(const Msg& m, uint32_t now);
+    void HandleGesture(TouchGesture g, uint32_t now);
+    void HandleMotion(MotionEvent e, uint32_t now);
+    void ApplyStimulus(Stimulus s, uint32_t now);
+    void EverySecond(uint32_t now);
+    void LoadSettings();
+    void MountSdAndLoadThemes();
+    void ApplyTheme(const EyeTheme& t);
+    void InstallTouchHandler();
+    static void TouchEventCb(lv_event_t* e);
+    MoodConfig MoodConfigFor(int sleep_minutes) const;
+    static uint32_t NowMs();
+
+    PetHal hal_{};
+    bool started_ = false;
+    QueueHandle_t queue_ = nullptr;
+    PetSettings settings_;
+    std::vector<EyeTheme> themes_;
+    int theme_index_ = 0;
+
+    Mood mood_;
+    MotionDetector motion_;
+    TouchGestureTracker touch_;
+    PetUi ui_;
+    PetWeb web_;
+    std::unique_ptr<Qmi8658> imu_;
+    std::unique_ptr<Pcf85063> rtc_;
+    ImuSample last_sample_{};
+
+    bool sd_mounted_ = false;
+    bool dimmed_ = false;
+    bool was_charging_ = false;
+    int battery_level_ = -1;
+    bool charging_ = false;
+    uint32_t last_ui_activity_ = 0;
+    uint32_t last_second_ = 0;
+    uint32_t tilt_counter_ = 0;
+};
+
+}  // namespace pet

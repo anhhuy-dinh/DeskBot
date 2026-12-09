@@ -318,6 +318,15 @@ void Application::HandleNetworkConnectedEvent() {
     ESP_LOGI(TAG, "Network connected");
     auto state = GetDeviceState();
 
+#if CONFIG_PET_ONLY_MODE
+    // Pet-only firmware: no server activation; go straight to idle.
+    if (state == kDeviceStateStarting || state == kDeviceStateWifiConfiguring) {
+        SetDeviceState(kDeviceStateActivating);
+        SetDeviceState(kDeviceStateIdle);
+        Board::GetInstance().GetDisplay()->UpdateStatusBar(true);
+        return;
+    }
+#endif
     if (state == kDeviceStateStarting || state == kDeviceStateWifiConfiguring) {
         // Network is ready, start activation
         SetDeviceState(kDeviceStateActivating);

@@ -1,0 +1,597 @@
+#include "pet_controller.h"
+
+#include <cJSON.h>
+#include <dirent.h>
+#include <driver/sdmmc_host.h>
+#include <esp_log.h>
+#include <esp_random.h>
+#include <esp_timer.h>
+#include <esp_vfs_fat.h>
+#include <freertos/task.h>
+#include <sdmmc_cmd.h>
+#include <sys/time.h>
+
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+
+#include "application.h"
+#include "assets/lang_config.h"
+#include "audio_codec.h"
+#include "backlight.h"
+#include "board.h"
+#include "pet_debug.h"
+#include "pet_display.h"
+#include "qmi8658.h"
+#include "settings.h"
+#include "wifi_manager.h"
+
+#define TAG "PetController"
+
+namespace pet {
+namespace {
+
+constexpr const char* kSettingsNs = "pet";
+constexpr const char* kSdMount = "/sdcard";
+constexpr uint32_t kTickMs = 20;           // IMU / main loop period
+constexpr uint32_t kUiTimeoutMs = 90000;   // apps fall back to the face when untouched
+constexpr int kSleepBrightness = 6;
+
+void ApplyTz(int tz_offset_min) {
+    // POSIX TZ offsets are inverted: UTC+7 is "UTC-7".
+    char tz[32];
+    int off = -tz_offset_min;
+    snprintf(tz, sizeof(tz), "UTC%c%d:%02d", off >= 0 ? '+' : '-', std::abs(off) / 60, std::abs(off) % 60);
+    setenv("TZ", tz, 1);
+    tzset();
+}
+
+}  // namespace
+
+PetController& PetController::GetInstance() {
+    static PetController instance;
+    return instance;
+}
+
+uint32_t PetController::NowMs() { return static_cast<uint32_t>(esp_timer_get_time() / 1000); }
+
+MoodConfig PetController::MoodConfigFor(int sleep_minutes) const {
+    MoodConfig c;
+    uint32_t sleep_ms = static_cast<uint32_t>(std::max(1, sleep_minutes)) * 60000u;
+    c.sleep_ms = sleep_ms;
+    c.sleepy_ms = sleep_ms * 2 / 3;
+    c.bored_ms = sleep_ms / 3;
+    return c;
+}
+
+void PetController::Start(const PetHal& hal) {
+    if (started_) return;
+    hal_ = hal;
+    queue_ = xQueueCreate(16, sizeof(Msg));
+
+    for (int i = 0; i < BuiltinThemeCount(); ++i) themes_.push_back(BuiltinTheme(i));
+    LoadSettings();
+    MountSdAndLoadThemes();
+
+    rtc_ = std::make_unique<Pcf85063>(hal_.i2c_bus);
+    {
+        Settings s(kSettingsNs);
+        ApplyTz(s.GetInt("tz_min", 0));
+    }
+    if (rtc_->LoadSystemTime()) ESP_LOGI(TAG, "Time restored from RTC");
+
+    imu_ = std::make_unique<Qmi8658>(hal_.i2c_bus, hal_.imu_addr);
+    if (!imu_->Init()) ESP_LOGW(TAG, "IMU not available; motion reactions disabled");
+
+    mood_.SetConfig(MoodConfigFor(settings_.sleep_minutes));
+    mood_.OnStimulus(Stimulus::ButtonPoke, NowMs());  // start awake
+
+    hal_.display->SetRotationCw(settings_.rotation);
+    {
+        DisplayLockGuard lock(hal_.display);
+        ui_.Create(hal_.display->screen(), hal_.display->width(), hal_.display->height(), this);
+        int idx = 0;
+        for (size_t i = 0; i < themes_.size(); ++i) {
+            if (themes_[i].name == settings_.theme) idx = static_cast<int>(i);
+        }
+        theme_index_ = idx;
+        ApplyTheme(themes_[idx]);
+        InstallTouchHandler();
+        hal_.display->eyes().React(Expression::Joy, 1500);  // hello!
+    }
+
+    started_ = true;
+    xTaskCreatePinnedToCore(TaskEntry, "pet", 6144, this, 4, nullptr, 0);
+    StartDebugConsole(hal_.display);
+    ESP_LOGI(TAG, "Pet started (theme=%s, sd=%d)", settings_.theme.c_str(), sd_mounted_);
+}
+
+void PetController::LoadSettings() {
+    Settings s(kSettingsNs);
+    settings_.name = s.GetString("name", settings_.name);
+    settings_.theme = s.GetString("theme", settings_.theme);
+    settings_.sound = s.GetBool("sound", settings_.sound);
+    settings_.sleep_minutes = s.GetInt("sleep_min", settings_.sleep_minutes);
+    settings_.rotation = s.GetInt("rotation", settings_.rotation);
+    settings_.brightness = Settings("display").GetInt("brightness", 75);
+    if (auto codec = Board::GetInstance().GetAudioCodec()) settings_.volume = codec->output_volume();
+}
+
+// ------------------------------------------------------------------ SD card + themes
+
+void PetController::MountSdAndLoadThemes() {
+    if (hal_.sd_clk == GPIO_NUM_NC) return;
+    sdmmc_host_t host = SDMMC_HOST_DEFAULT();
+    sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
+    slot.width = 1;
+    slot.clk = hal_.sd_clk;
+    slot.cmd = hal_.sd_cmd;
+    slot.d0 = hal_.sd_d0;
+    slot.flags |= SDMMC_SLOT_FLAG_INTERNAL_PULLUP;
+    esp_vfs_fat_sdmmc_mount_config_t mount = {};
+    mount.format_if_mount_failed = false;
+    mount.max_files = 4;
+    mount.allocation_unit_size = 16 * 1024;
+    sdmmc_card_t* card = nullptr;
+    esp_err_t err = esp_vfs_fat_sdmmc_mount(kSdMount, &host, &slot, &mount, &card);
+    if (err != ESP_OK) {
+        ESP_LOGI(TAG, "No SD card (%s)", esp_err_to_name(err));
+        return;
+    }
+    sd_mounted_ = true;
+    ESP_LOGI(TAG, "SD card mounted: %s, %llu MB", card->cid.name,
+             (unsigned long long)card->csd.capacity * card->csd.sector_size / (1024 * 1024));
+
+    // Custom themes: /sdcard/themes/<name>.json
+    //   {"name":"ocean","eye":"#2EC4FF","accent":"#FF70A6","size":1.1,"roundness":0.8}
+    DIR* dir = opendir("/sdcard/themes");
+    if (!dir) return;
+    while (struct dirent* ent = readdir(dir)) {
+        const char* dot = strrchr(ent->d_name, '.');
+        if (!dot || strcasecmp(dot, ".json") != 0) continue;
+        char path[300];
+        snprintf(path, sizeof(path), "/sdcard/themes/%s", ent->d_name);
+        FILE* f = fopen(path, "r");
+        if (!f) continue;
+        char buf[512];
+        size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+        fclose(f);
+        buf[n] = '\0';
+        cJSON* root = cJSON_Parse(buf);
+        if (!root) {
+            ESP_LOGW(TAG, "Bad theme JSON: %s", path);
+            continue;
+        }
+        EyeTheme t;
+        auto str = [&](const char* key) {
+            cJSON* v = cJSON_GetObjectItem(root, key);
+            return cJSON_IsString(v) ? std::string(v->valuestring) : std::string();
+        };
+        auto num = [&](const char* key, float def) {
+            cJSON* v = cJSON_GetObjectItem(root, key);
+            return cJSON_IsNumber(v) ? static_cast<float>(v->valuedouble) : def;
+        };
+        t.name = str("name");
+        if (t.name.empty()) t.name = std::string(ent->d_name, dot - ent->d_name);
+        bool ok = ParseHexColor(str("eye"), t.eye);
+        ParseHexColor(str("accent"), t.accent);
+        ParseHexColor(str("background"), t.bg);
+        t.size = std::fmin(1.3f, std::fmax(0.6f, num("size", 1.0f)));
+        t.roundness = std::fmin(1.5f, std::fmax(0.1f, num("roundness", 1.0f)));
+        cJSON_Delete(root);
+        if (!ok) {
+            ESP_LOGW(TAG, "Theme %s needs an \"eye\" colour", path);
+            continue;
+        }
+        themes_.push_back(t);
+        ESP_LOGI(TAG, "Loaded SD theme '%s'", t.name.c_str());
+    }
+    closedir(dir);
+}
+
+std::vector<std::string> PetController::ThemeNames() const {
+    std::vector<std::string> names;
+    for (const auto& t : themes_) names.push_back(t.name);
+    return names;
+}
+
+void PetController::ApplyTheme(const EyeTheme& t) {
+    // Caller holds the display lock.
+    hal_.display->eyes().SetTheme(t);
+    ui_.SetAccent(t.eye);
+}
+
+void PetController::CycleTheme() {
+    if (themes_.empty()) return;
+    SetThemeByName(themes_[(theme_index_ + 1) % themes_.size()].name, true);
+}
+
+bool PetController::SetThemeByName(const std::string& name, bool persist) {
+    for (size_t i = 0; i < themes_.size(); ++i) {
+        if (themes_[i].name != name) continue;
+        theme_index_ = static_cast<int>(i);
+        settings_.theme = name;
+        if (persist) Settings(kSettingsNs, true).SetString("theme", name);
+        if (hal_.display) {
+            DisplayLockGuard lock(hal_.display);
+            ApplyTheme(themes_[i]);
+            ui_.RefreshMenu();
+        }
+        return true;
+    }
+    return false;
+}
+
+void PetController::SetBrightness(int value, bool persist) {
+    value = std::max(5, std::min(100, value));
+    settings_.brightness = value;
+    dimmed_ = false;
+    if (hal_.backlight) hal_.backlight->SetBrightness(value, persist);
+}
+
+void PetController::SetVolume(int value, bool persist) {
+    value = std::max(0, std::min(100, value));
+    settings_.volume = value;
+    if (!persist) return;  // only touch the codec/NVS when the slider is released
+    if (auto codec = Board::GetInstance().GetAudioCodec()) codec->SetOutputVolume(value);
+    PlaySfx(Sound::Pop);
+}
+
+void PetController::SetSound(bool on) {
+    settings_.sound = on;
+    Settings(kSettingsNs, true).SetBool("sound", on);
+    if (hal_.display) {
+        DisplayLockGuard lock(hal_.display);
+        ui_.RefreshMenu();
+    }
+}
+
+void PetController::SetName(const std::string& name) {
+    if (name.empty() || name.size() > 24) return;
+    settings_.name = name;
+    Settings(kSettingsNs, true).SetString("name", name);
+}
+
+void PetController::SetSleepMinutes(int minutes) {
+    minutes = std::max(1, std::min(120, minutes));
+    settings_.sleep_minutes = minutes;
+    Settings(kSettingsNs, true).SetInt("sleep_min", minutes);
+    mood_.SetConfig(MoodConfigFor(minutes));
+}
+
+void PetController::SetRotation(int degrees_cw) {
+    degrees_cw = ((degrees_cw % 360) + 360) % 360 / 90 * 90;
+    settings_.rotation = degrees_cw;
+    Settings(kSettingsNs, true).SetInt("rotation", degrees_cw);
+    if (hal_.display) {
+        hal_.display->SetRotationCw(degrees_cw);
+        DisplayLockGuard lock(hal_.display);
+        ui_.RefreshMenu();
+    }
+}
+
+void PetController::SetTime(int64_t epoch_s, int tz_offset_min) {
+    struct timeval tv = {.tv_sec = static_cast<time_t>(epoch_s), .tv_usec = 0};
+    settimeofday(&tv, nullptr);
+    Settings(kSettingsNs, true).SetInt("tz_min", tz_offset_min);
+    ApplyTz(tz_offset_min);
+    if (rtc_) rtc_->SaveSystemTime();
+    ESP_LOGI(TAG, "Time set (tz %+d min)", tz_offset_min);
+}
+
+void PetController::RequestWifiConfig() {
+    if (hal_.enter_wifi_config) hal_.enter_wifi_config();
+}
+
+bool PetController::Battery(int& level, bool& charging) {
+    if (!hal_.battery) return false;
+    return hal_.battery(level, charging);
+}
+
+void PetController::PlaySfx(Sound s) {
+    if (!settings_.sound || s == Sound::None) return;
+    std::string_view ogg;
+    switch (s) {
+        case Sound::Pop: ogg = Lang::Sounds::OGG_POPUP; break;
+        case Sound::Happy: ogg = Lang::Sounds::OGG_SUCCESS; break;
+        case Sound::Alert: ogg = Lang::Sounds::OGG_EXCLAMATION; break;
+        case Sound::Dizzy: ogg = Lang::Sounds::OGG_VIBRATION; break;
+        case Sound::Sad: ogg = Lang::Sounds::OGG_VIBRATION; break;
+        case Sound::None: return;
+    }
+    Application::GetInstance().PlaySound(ogg);
+}
+
+// ------------------------------------------------------------------ messages
+
+void PetController::Post(const Msg& m) {
+    if (queue_) xQueueSend(queue_, &m, 0);
+}
+
+void PetController::OnButtonClick() { Post({MsgKind::Button, 0, 0}); }
+void PetController::PostStimulus(Stimulus s) { Post({MsgKind::Stimulus, static_cast<uint8_t>(s), 0}); }
+void PetController::PostScreen(Screen s) { Post({MsgKind::Screen, static_cast<uint8_t>(s), 0}); }
+void PetController::PostExpression(Expression e, uint32_t hold_ms) {
+    Post({MsgKind::Expression, static_cast<uint8_t>(e), static_cast<uint16_t>(std::min<uint32_t>(hold_ms, 60000))});
+}
+
+void PetController::OnScreenChanged(Screen s) {
+    last_ui_activity_ = NowMs();
+    hal_.display->eyes().SetVisible(s == Screen::Eyes);
+}
+
+void PetController::OnGameResult(Stimulus result) {
+    // Runs in LVGL context; mood + eyes are updated when the face is shown again.
+    PostStimulus(result);
+}
+
+void PetController::HandleMsg(const Msg& m, uint32_t now) {
+    switch (m.kind) {
+        case MsgKind::Gesture:
+            HandleGesture(static_cast<TouchGesture>(m.code), now);
+            break;
+        case MsgKind::Stimulus:
+            ApplyStimulus(static_cast<Stimulus>(m.code), now);
+            break;
+        case MsgKind::Motion:
+            HandleMotion(static_cast<MotionEvent>(m.code), now);
+            break;
+        case MsgKind::Expression: {
+            DisplayLockGuard lock(hal_.display);
+            hal_.display->eyes().React(static_cast<Expression>(m.code), m.arg);
+            break;
+        }
+        case MsgKind::Screen: {
+            DisplayLockGuard lock(hal_.display);
+            ui_.Show(static_cast<Screen>(m.code));
+            break;
+        }
+        case MsgKind::Button: {
+            DisplayLockGuard lock(hal_.display);
+            if (ui_.current() != Screen::Eyes) {
+                ui_.Show(Screen::Eyes);
+            } else {
+                ApplyStimulus(Stimulus::ButtonPoke, now);
+            }
+            break;
+        }
+    }
+}
+
+void PetController::ApplyStimulus(Stimulus s, uint32_t now) {
+    Reaction r = mood_.OnStimulus(s, now);
+    if (!r.valid) return;
+    PlaySfx(r.sound);
+    DisplayLockGuard lock(hal_.display);
+    auto& eyes = hal_.display->eyes();
+    if (dimmed_) {
+        dimmed_ = false;
+        if (hal_.backlight) hal_.backlight->SetBrightness(settings_.brightness);
+    }
+    eyes.SetBaseExpression(mood_.BaseExpression(now));
+    eyes.React(r.expr, r.hold_ms);
+}
+
+void PetController::HandleGesture(TouchGesture g, uint32_t now) {
+    last_ui_activity_ = now;
+    switch (g) {
+        case TouchGesture::Tap: ApplyStimulus(Stimulus::Tap, now); break;
+        case TouchGesture::Pet: ApplyStimulus(Stimulus::Pet, now); break;
+        case TouchGesture::LongPress: ApplyStimulus(Stimulus::LongPress, now); break;
+        case TouchGesture::SwipeDown: {
+            PlaySfx(Sound::Pop);
+            DisplayLockGuard lock(hal_.display);
+            ui_.Show(Screen::Menu);
+            break;
+        }
+        case TouchGesture::SwipeUp: {
+            DisplayLockGuard lock(hal_.display);
+            ui_.Show(Screen::Clock);
+            break;
+        }
+        case TouchGesture::SwipeLeft:
+        case TouchGesture::SwipeRight: {
+            mood_.OnStimulus(Stimulus::Tap, now);
+            DisplayLockGuard lock(hal_.display);
+            auto& eyes = hal_.display->eyes();
+            eyes.LookAt(g == TouchGesture::SwipeLeft ? -1.0f : 1.0f, 0, 900);
+            eyes.React(Expression::Confused, 900);
+            break;
+        }
+        case TouchGesture::None: break;
+    }
+}
+
+void PetController::HandleMotion(MotionEvent e, uint32_t now) {
+    ESP_LOGI(TAG, "Motion event %d", static_cast<int>(e));
+    if (e == MotionEvent::Shake) {
+        DisplayLockGuard lock(hal_.display);
+        if (ui_.HandleShake()) {
+            last_ui_activity_ = now;
+            return;
+        }
+    }
+    switch (e) {
+        case MotionEvent::Shake: ApplyStimulus(Stimulus::Shake, now); break;
+        case MotionEvent::Knock: ApplyStimulus(Stimulus::Knock, now); break;
+        case MotionEvent::PickedUp: ApplyStimulus(Stimulus::PickedUp, now); break;
+        case MotionEvent::PutDown: ApplyStimulus(Stimulus::PutDown, now); break;
+        case MotionEvent::UpsideDown: ApplyStimulus(Stimulus::UpsideDown, now); break;
+        case MotionEvent::Upright: ApplyStimulus(Stimulus::Upright, now); break;
+        case MotionEvent::FreeFall: ApplyStimulus(Stimulus::FreeFall, now); break;
+        case MotionEvent::None: break;
+    }
+}
+
+// ------------------------------------------------------------------ touch (LVGL context)
+
+void PetController::InstallTouchHandler() {
+    lv_obj_t* root = hal_.display->eyes().root();
+    lv_obj_add_event_cb(root, TouchEventCb, LV_EVENT_PRESSED, this);
+    lv_obj_add_event_cb(root, TouchEventCb, LV_EVENT_PRESSING, this);
+    lv_obj_add_event_cb(root, TouchEventCb, LV_EVENT_RELEASED, this);
+}
+
+void PetController::TouchEventCb(lv_event_t* e) {
+    auto self = static_cast<PetController*>(lv_event_get_user_data(e));
+    lv_indev_t* indev = lv_indev_active();
+    if (!indev) return;
+    lv_point_t p;
+    lv_indev_get_point(indev, &p);
+    uint32_t now = NowMs();
+    auto code = lv_event_get_code(e);
+    auto& eyes = self->hal_.display->eyes();
+    TouchGesture g = TouchGesture::None;
+    if (code == LV_EVENT_PRESSED) {
+        self->touch_.Press(p.x, p.y, now);
+    } else if (code == LV_EVENT_PRESSING) {
+        self->touch_.Move(p.x, p.y, now);
+        g = self->touch_.Poll(now);
+        // The eyes follow the finger.
+        int w = self->hal_.display->width(), h = self->hal_.display->height();
+        eyes.LookAt((p.x - w / 2) / (w / 2.6f), (p.y - h / 2) / (h / 2.6f), 500);
+    } else if (code == LV_EVENT_RELEASED) {
+        g = self->touch_.Release(p.x, p.y, now);
+    }
+    if (g != TouchGesture::None) self->Post({MsgKind::Gesture, static_cast<uint8_t>(g), 0});
+}
+
+// ------------------------------------------------------------------ main loop
+
+void PetController::TaskEntry(void* arg) { static_cast<PetController*>(arg)->Task(); }
+
+void PetController::Task() {
+    TickType_t wake = xTaskGetTickCount();
+    while (true) {
+        uint32_t now = NowMs();
+        if (imu_ && imu_->ok() && imu_->Read(last_sample_)) {
+            MotionEvent e = motion_.Update(last_sample_, now);
+            if (e != MotionEvent::None) HandleMotion(e, now);
+            // Tilt makes the eyes roll "downhill" while the pet is held or tilted.
+            const float* t = motion_.tilt();
+            // Sensor x is the screen's horizontal axis. Standing upright (gravity on y) a
+            // forward/back lean shows up on z; lying flat (gravity on z) it shows up on y.
+            float tx = t[0], ty = t[2] - t[1];
+            if ((++tilt_counter_ % 5) == 0 && ui_.current() == Screen::Eyes &&
+                (std::fabs(tx) > 0.2f || std::fabs(ty) > 0.2f)) {
+                DisplayLockGuard lock(hal_.display);
+                hal_.display->eyes().LookAt(tx * 1.4f, ty * 1.4f, 300);
+            }
+        }
+        Msg m;
+        while (xQueueReceive(queue_, &m, 0) == pdTRUE) HandleMsg(m, now);
+        if (now - last_second_ >= 1000) {
+            last_second_ = now;
+            EverySecond(now);
+        }
+        vTaskDelayUntil(&wake, pdMS_TO_TICKS(kTickMs));
+    }
+}
+
+void PetController::EverySecond(uint32_t now) {
+    mood_.Tick(now);
+    int level = -1;
+    bool charging = false;
+    if (Battery(level, charging)) {
+        battery_level_ = level;
+        charging_ = charging;
+        if (charging && !was_charging_) ApplyStimulus(Stimulus::ChargingStarted, now);
+        was_charging_ = charging;
+        mood_.SetBatteryLow(!charging && level >= 0 && level < 15);
+    }
+
+    // The phone page runs whenever we are on the home Wi-Fi (not in hotspot setup mode).
+    auto& wifi = WifiManager::GetInstance();
+    if (!web_.running() && wifi.IsInitialized() && wifi.IsConnected() && !wifi.IsConfigMode()) {
+        web_.Start(this);
+    }
+
+    bool asleep = mood_.Asleep(now);
+    DisplayLockGuard lock(hal_.display);
+    if (ui_.current() != Screen::Eyes && now - last_ui_activity_ > kUiTimeoutMs) ui_.Show(Screen::Eyes);
+    hal_.display->eyes().SetBaseExpression(mood_.BaseExpression(now));
+    if (asleep && !dimmed_ && ui_.current() == Screen::Eyes) {
+        dimmed_ = true;
+        if (hal_.backlight) hal_.backlight->SetBrightness(kSleepBrightness);
+    } else if (!asleep && dimmed_) {
+        dimmed_ = false;
+        if (hal_.backlight) hal_.backlight->SetBrightness(settings_.brightness);
+    }
+}
+
+// ------------------------------------------------------------------ status / debug
+
+std::string PetController::StatusJson() {
+    uint32_t now = NowMs();
+    Expression shown;
+    Screen screen;
+    {
+        DisplayLockGuard lock(hal_.display);
+        shown = hal_.display->eyes().current();
+        screen = ui_.current();
+    }
+    time_t t = time(nullptr);
+    char buf[640];
+    const float* tilt = motion_.tilt();
+    snprintf(buf, sizeof(buf),
+             "{\"name\":\"%s\",\"expression\":\"%s\",\"mood\":\"%s\",\"screen\":\"%s\","
+             "\"happiness\":%.2f,\"idle_s\":%u,\"asleep\":%s,\"battery\":%d,\"charging\":%s,"
+             "\"rotation\":%d,\"theme\":\"%s\",\"brightness\":%d,\"volume\":%d,\"sound\":%s,\"sleep_minutes\":%d,"
+             "\"sd\":%s,\"imu\":%s,\"time\":%lld,"
+             "\"accel\":[%.2f,%.2f,%.2f],\"gyro\":[%.1f,%.1f,%.1f],\"tilt\":[%.2f,%.2f,%.2f]}",
+             settings_.name.c_str(), ExpressionName(shown), ExpressionName(mood_.BaseExpression(now)),
+             ScreenName(screen), mood_.happiness(), (unsigned)(mood_.idle_ms(now) / 1000),
+             mood_.Asleep(now) ? "true" : "false", battery_level_, charging_ ? "true" : "false",
+             settings_.rotation, settings_.theme.c_str(), settings_.brightness, settings_.volume,
+             settings_.sound ? "true" : "false", settings_.sleep_minutes, sd_mounted_ ? "true" : "false",
+             (imu_ && imu_->ok()) ? "true" : "false", (long long)t, last_sample_.ax, last_sample_.ay,
+             last_sample_.az, last_sample_.gx, last_sample_.gy, last_sample_.gz, tilt[0], tilt[1], tilt[2]);
+    return buf;
+}
+
+void PetController::DebugExpression(const std::string& name) {
+    PostExpression(ExpressionFromName(name), 4000);
+}
+
+void PetController::DebugImu() {
+    if (imu_) imu_->Dump();
+}
+
+void PetController::DebugScreen(const std::string& name) {
+    Screen s;
+    if (ScreenFromName(name, s)) PostScreen(s);
+}
+
+void PetController::DebugEvent(const std::string& name) {
+    struct {
+        const char* name;
+        MsgKind kind;
+        uint8_t code;
+    } static const kMap[] = {
+        {"tap", MsgKind::Gesture, (uint8_t)TouchGesture::Tap},
+        {"pet", MsgKind::Gesture, (uint8_t)TouchGesture::Pet},
+        {"longpress", MsgKind::Gesture, (uint8_t)TouchGesture::LongPress},
+        {"swipedown", MsgKind::Gesture, (uint8_t)TouchGesture::SwipeDown},
+        {"swipeup", MsgKind::Gesture, (uint8_t)TouchGesture::SwipeUp},
+        {"swipeleft", MsgKind::Gesture, (uint8_t)TouchGesture::SwipeLeft},
+        {"shake", MsgKind::Motion, (uint8_t)MotionEvent::Shake},
+        {"knock", MsgKind::Motion, (uint8_t)MotionEvent::Knock},
+        {"pickup", MsgKind::Motion, (uint8_t)MotionEvent::PickedUp},
+        {"upside", MsgKind::Motion, (uint8_t)MotionEvent::UpsideDown},
+        {"upright", MsgKind::Motion, (uint8_t)MotionEvent::Upright},
+        {"fall", MsgKind::Motion, (uint8_t)MotionEvent::FreeFall},
+        {"charge", MsgKind::Stimulus, (uint8_t)Stimulus::ChargingStarted},
+        {"button", MsgKind::Button, 0},
+    };
+    for (const auto& e : kMap) {
+        if (name == e.name) {
+            Post({e.kind, e.code, 0});
+            return;
+        }
+    }
+    printf("unknown event: %s\n", name.c_str());
+}
+
+}  // namespace pet

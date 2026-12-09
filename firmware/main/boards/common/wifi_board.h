@@ -36,6 +36,16 @@ protected:
      */
     static void OnWifiConnectTimeout(void* arg);
 
+    /**
+     * Whether to open the Wi-Fi config hotspot automatically when no SSID is saved
+     * or the connection times out. Boards that work offline (e.g. DeskBot) return
+     * false and enter config mode only on explicit request.
+     */
+    virtual bool AutoEnterWifiConfigMode() const { return true; }
+
+    // Prefix of the Wi-Fi config hotspot SSID and DHCP hostname.
+    virtual std::string WifiNamePrefix() const { return "Xiaozhi"; }
+
 public:
     WifiBoard();
     virtual ~WifiBoard();

@@ -1,0 +1,20 @@
+{
+    "manufacturer": "deskbot",
+    "type": "deskbot-amoled-1.75",
+    "target": "esp32s3",
+    "builds": [
+        {
+            "name": "deskbot-amoled-1.75",
+            "sdkconfig_append": [
+                "CONFIG_USE_WECHAT_MESSAGE_STYLE=n",
+                "CONFIG_BOARD_TYPE_DESKBOT_AMOLED_1_75=y",
+                "CONFIG_USE_DEVICE_AEC=y",
+                "CONFIG_LV_FONT_MONTSERRAT_28=y",
+                "CONFIG_LV_FONT_MONTSERRAT_48=y",
+                "CONFIG_OTA_URL=\"\"",
+                "CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y",
+                "CONFIG_FATFS_LFN_HEAP=y"
+            ]
+        }
+    ]
+}

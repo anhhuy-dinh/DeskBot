@@ -1,0 +1,196 @@
+// Minimal self-contained test runner (no external framework).
+#include <cstdio>
+#include <cstdlib>
+#include <random>
+
+#include "expressions.h"
+#include "mood.h"
+#include "motion_detector.h"
+#include "themes.h"
+#include "tictactoe.h"
+#include "touch_gesture.h"
+
+using namespace pet;
+
+static int g_failures = 0;
+#define CHECK(cond)                                                       \
+    do {                                                                  \
+        if (!(cond)) {                                                    \
+            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);   \
+            ++g_failures;                                                 \
+        }                                                                 \
+    } while (0)
+
+// The bot must never lose, whatever the player does (exhaustive over all player moves).
+static void ExploreAll(TicTacToe g, std::mt19937& rng, int& games, int& bot_losses) {
+    if (g.Over()) {
+        ++games;
+        if (g.Winner() == Cell::Player) ++bot_losses;
+        return;
+    }
+    for (int i = 0; i < 9; ++i) {
+        TicTacToe next = g;
+        if (!next.Play(i, Cell::Player)) continue;
+        if (!next.Over()) next.Play(next.BestBotMove(std::uniform_real_distribution<float>(0, 1)(rng)), Cell::Bot);
+        ExploreAll(next, rng, games, bot_losses);
+    }
+}
+
+static void TestTicTacToeUnbeatable() {
+    std::mt19937 rng(42);
+    int games = 0, losses = 0;
+    ExploreAll(TicTacToe{}, rng, games, losses);  // player moves first
+    TicTacToe bot_first;
+    bot_first.Play(bot_first.BestBotMove(0.3f), Cell::Bot);
+    ExploreAll(bot_first, rng, games, losses);
+    CHECK(games > 100);
+    CHECK(losses == 0);
+    TicTacToe t;  // bot takes an immediate win
+    t.Play(0, Cell::Bot); t.Play(1, Cell::Bot); t.Play(3, Cell::Player); t.Play(4, Cell::Player);
+    CHECK(t.BestBotMove(0.0f) == 2);
+}
+
+static void TestExpressionNames() {
+    CHECK(ExpressionFromName("happy") == Expression::Happy);
+    CHECK(ExpressionFromName("crying") == Expression::Sad);
+    CHECK(ExpressionFromName("loving") == Expression::Love);
+    CHECK(ExpressionFromName("nonsense") == Expression::Neutral);
+    for (int i = 0; i < (int)Expression::kCount; ++i) {
+        auto e = static_cast<Expression>(i);
+        CHECK(ExpressionFromName(ExpressionName(e)) == e);
+    }
+    uint32_t c = 0;
+    CHECK(ParseHexColor("#35E6FF", c) && c == 0x35E6FF);
+    CHECK(!ParseHexColor("#XYZ", c));
+}
+
+static void TestTouchGestures() {
+    TouchGestureTracker t;
+    t.Press(200, 200, 0);
+    CHECK(t.Release(203, 201, 120) == TouchGesture::Tap);
+
+    t.Press(233, 40, 0);
+    t.Move(233, 120, 100);
+    t.Move(235, 220, 200);
+    CHECK(t.Release(236, 260, 260) == TouchGesture::SwipeDown);
+
+    t.Press(150, 230, 0);  // stroke back and forth = petting
+    uint32_t now = 0;
+    for (int k = 0; k < 3; ++k) {
+        for (int x = 150; x <= 310; x += 20) t.Move(x, 230, now += 20);
+        for (int x = 310; x >= 150; x -= 20) t.Move(x, 230, now += 20);
+    }
+    CHECK(t.Release(150, 230, now) == TouchGesture::Pet);
+
+    t.Press(233, 233, 0);
+    CHECK(t.Poll(300) == TouchGesture::None);
+    CHECK(t.Poll(800) == TouchGesture::LongPress);
+    CHECK(t.Poll(900) == TouchGesture::None);
+    CHECK(t.Release(233, 233, 1200) == TouchGesture::None);
+}
+
+static ImuSample Rest() { return ImuSample{0, 0, 1.0f, 0, 0, 0}; }
+
+static MotionEvent Feed(MotionDetector& d, const ImuSample& s, uint32_t& now, int samples,
+                        MotionEvent want = MotionEvent::None) {
+    MotionEvent seen = MotionEvent::None;
+    for (int i = 0; i < samples; ++i) {
+        now += 20;
+        MotionEvent e = d.Update(s, now);
+        if (e != MotionEvent::None && (want == MotionEvent::None || e == want)) seen = e;
+    }
+    return seen;
+}
+
+static void TestMotionDetector() {
+    {  // shake: alternating large accelerations
+        MotionDetector d;
+        uint32_t now = 0;
+        Feed(d, Rest(), now, 50);
+        MotionEvent got = MotionEvent::None;
+        for (int i = 0; i < 20 && got != MotionEvent::Shake; ++i) {
+            float x = (i % 2) ? 2.0f : -2.0f;
+            now += 20;
+            MotionEvent e = d.Update(ImuSample{x, 0, 1.0f, 50, 0, 0}, now);
+            if (e == MotionEvent::Shake) got = e;
+        }
+        CHECK(got == MotionEvent::Shake);
+    }
+    {  // knock: a single spike out of calm
+        MotionDetector d;
+        uint32_t now = 0;
+        Feed(d, Rest(), now, 50);
+        now += 20;
+        d.Update(ImuSample{0, 0, 1.8f, 5, 0, 0}, now);
+        CHECK(Feed(d, Rest(), now, 20, MotionEvent::Knock) == MotionEvent::Knock);
+    }
+    {  // pickup: sustained rotation, then put down after quiet
+        MotionDetector d;
+        uint32_t now = 0;
+        Feed(d, Rest(), now, 50);
+        CHECK(Feed(d, ImuSample{0.1f, 0.05f, 1.0f, 60, 20, 0}, now, 20, MotionEvent::PickedUp) ==
+              MotionEvent::PickedUp);
+        CHECK(Feed(d, Rest(), now, 120, MotionEvent::PutDown) == MotionEvent::PutDown);
+    }
+    {  // upside down and back
+        MotionDetector d;
+        uint32_t now = 0;
+        Feed(d, Rest(), now, 50);
+        CHECK(Feed(d, ImuSample{0, 0, -1.0f, 0, 0, 0}, now, 150, MotionEvent::UpsideDown) ==
+              MotionEvent::UpsideDown);
+        CHECK(Feed(d, Rest(), now, 150, MotionEvent::Upright) == MotionEvent::Upright);
+    }
+    {  // zero samples before the sensor is ready are ignored (no fake free fall)
+        MotionDetector d;
+        uint32_t now = 0;
+        CHECK(Feed(d, ImuSample{0, 0, 0, 0, 0, 0}, now, 10) == MotionEvent::None);
+        CHECK(Feed(d, Rest(), now, 50) == MotionEvent::None);
+    }
+    {  // resting does not produce events
+        MotionDetector d;
+        uint32_t now = 0;
+        CHECK(Feed(d, Rest(), now, 500) == MotionEvent::None);
+    }
+}
+
+static void TestMood() {
+    MoodConfig cfg;
+    Mood m(cfg);
+    uint32_t now = 1000;
+    m.OnStimulus(Stimulus::Tap, now);
+    CHECK(m.BaseExpression(now + 1000) == Expression::Neutral);
+    CHECK(m.BaseExpression(now + cfg.bored_ms) == Expression::Bored);
+    CHECK(m.BaseExpression(now + cfg.sleepy_ms) == Expression::Sleepy);
+    CHECK(m.BaseExpression(now + cfg.sleep_ms) == Expression::Asleep);
+    // Waking from sleep with a tap gives a surprised reaction and resets idleness.
+    Reaction r = m.OnStimulus(Stimulus::Tap, now + cfg.sleep_ms + 10);
+    CHECK(r.valid && r.expr == Expression::Surprised);
+    CHECK(!m.Asleep(now + cfg.sleep_ms + 20));
+    // Lots of petting makes it happy and loving.
+    for (int i = 0; i < 4; ++i) r = m.OnStimulus(Stimulus::Pet, now + 200000 + i);
+    CHECK(r.expr == Expression::Love);
+    CHECK(m.BaseExpression(now + 200010) == Expression::Happy);
+    // Third shake within 20 s makes it angry.
+    m.OnStimulus(Stimulus::Shake, 300000);
+    m.OnStimulus(Stimulus::Shake, 301000);
+    CHECK(m.OnStimulus(Stimulus::Shake, 302000).expr == Expression::Angry);
+    // Upside down keeps it scared until upright.
+    m.OnStimulus(Stimulus::UpsideDown, 400000);
+    CHECK(m.BaseExpression(400500) == Expression::Scared);
+    m.OnStimulus(Stimulus::Upright, 401000);
+    CHECK(m.BaseExpression(401500) != Expression::Scared);
+}
+
+int main() {
+    TestTicTacToeUnbeatable();
+    TestExpressionNames();
+    TestTouchGestures();
+    TestMotionDetector();
+    TestMood();
+    if (g_failures) {
+        std::printf("%d check(s) failed\n", g_failures);
+        return 1;
+    }
+    std::printf("All pet core tests passed\n");
+    return 0;
+}

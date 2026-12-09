@@ -1,0 +1,507 @@
+#include "pet_ui.h"
+
+#include <esp_random.h>
+
+#include <cstdio>
+#include <cstring>
+#include <ctime>
+
+#include "pet_controller.h"
+#include "themes.h"
+
+namespace pet {
+namespace {
+
+const char* kScreenNames[] = {"eyes", "menu", "clock", "dice", "coin", "ttt"};
+
+float Rand01() { return static_cast<float>(esp_random() % 10000) / 10000.0f; }
+
+lv_obj_t* Plain(lv_obj_t* parent) {
+    lv_obj_t* o = lv_obj_create(parent);
+    lv_obj_remove_style_all(o);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+    return o;
+}
+
+// Die pip layout: TL, TR, ML, MR, BL, BR, C.
+constexpr int kPipXY[7][2] = {{45, 45}, {135, 45}, {45, 90}, {135, 90}, {45, 135}, {135, 135}, {90, 90}};
+// Bits 6..0 = TL, TR, ML, MR, BL, BR, C.
+constexpr uint8_t kFacePips[7] = {0,
+                                  0b0000001,   // 1: centre
+                                  0b1000010,   // 2: TL, BR
+                                  0b1000011,   // 3: TL, C, BR
+                                  0b1100110,   // 4: corners
+                                  0b1100111,   // 5: corners + C
+                                  0b1111110};  // 6: two columns
+
+// Buttons are styled from scratch so the default LVGL theme colours never leak through.
+void StyleButton(lv_obj_t* btn, uint32_t accent, lv_opa_t opa, int radius) {
+    lv_obj_remove_style_all(btn);
+    lv_obj_set_style_radius(btn, radius, 0);
+    lv_obj_set_style_bg_color(btn, lv_color_hex(accent), 0);
+    lv_obj_set_style_bg_opa(btn, opa, 0);
+    lv_obj_set_style_bg_opa(btn, LV_OPA_70, LV_STATE_PRESSED);
+    lv_obj_set_style_border_color(btn, lv_color_hex(accent), 0);
+    lv_obj_set_style_border_width(btn, 2, 0);
+    lv_obj_set_style_border_opa(btn, LV_OPA_60, 0);
+}
+
+}  // namespace
+
+const char* ScreenName(Screen s) { return kScreenNames[static_cast<int>(s)]; }
+
+bool ScreenFromName(const std::string& name, Screen& out) {
+    for (int i = 0; i < 6; ++i) {
+        if (name == kScreenNames[i]) {
+            out = static_cast<Screen>(i);
+            return true;
+        }
+    }
+    return false;
+}
+
+PetUi* PetUi::From(lv_event_t* e) { return static_cast<PetUi*>(lv_event_get_user_data(e)); }
+
+void PetUi::Create(lv_obj_t* parent, int width, int height, PetController* controller) {
+    parent_ = parent;
+    width_ = width;
+    height_ = height;
+    ctl_ = controller;
+}
+
+void PetUi::SetAccent(uint32_t rgb) {
+    accent_ = rgb;
+    // Pages are rebuilt with the new colour. Timers are not children of the pages, so stop
+    // them first; delete pages asynchronously because we may be inside one of their events.
+    for (lv_timer_t** t : {&clock_timer_, &dice_timer_, &coin_timer_, &ttt_timer_}) {
+        if (*t) {
+            lv_timer_delete(*t);
+            *t = nullptr;
+        }
+    }
+    ttt_busy_ = false;
+    for (lv_obj_t** page : {&menu_, &clock_, &dice_, &coin_, &ttt_}) {
+        if (*page) {
+            lv_obj_delete_async(*page);
+            *page = nullptr;
+        }
+    }
+    if (current_ != Screen::Eyes) Show(current_);
+}
+
+lv_obj_t* PetUi::NewPage() {
+    lv_obj_t* page = Plain(parent_);
+    lv_obj_set_size(page, width_, height_);
+    lv_obj_set_style_bg_color(page, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(page, LV_OPA_COVER, 0);
+    lv_obj_set_style_text_color(page, lv_color_white(), 0);
+    lv_obj_add_flag(page, LV_OBJ_FLAG_HIDDEN);
+    return page;
+}
+
+lv_obj_t* PetUi::AddButton(lv_obj_t* parent, const char* text, lv_event_cb_t cb, int w, int h) {
+    lv_obj_t* btn = lv_button_create(parent);
+    StyleButton(btn, accent_, LV_OPA_20, h / 2);
+    lv_obj_set_size(btn, w, h);
+    lv_obj_t* label = lv_label_create(btn);
+    lv_label_set_text(label, text);
+    lv_obj_set_style_text_color(label, lv_color_white(), 0);
+    lv_obj_center(label);
+    if (cb) lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, this);
+    return btn;
+}
+
+lv_obj_t* PetUi::AddBackButton(lv_obj_t* page) {
+    lv_obj_t* back = AddButton(page, "Back", [](lv_event_t* e) { From(e)->Show(Screen::Eyes); }, 150, 56);
+    lv_obj_align(back, LV_ALIGN_BOTTOM_MID, 0, -24);
+    return back;
+}
+
+void PetUi::Show(Screen s) {
+    lv_obj_t* pages[] = {menu_, clock_, dice_, coin_, ttt_};
+    for (lv_obj_t* p : pages) {
+        if (p) lv_obj_add_flag(p, LV_OBJ_FLAG_HIDDEN);
+    }
+    current_ = s;
+    lv_obj_t* page = nullptr;
+    switch (s) {
+        case Screen::Eyes:
+            break;
+        case Screen::Menu:
+            if (!menu_) BuildMenu();
+            RefreshMenu();
+            page = menu_;
+            break;
+        case Screen::Clock:
+            if (!clock_) BuildClock();
+            UpdateClock();
+            page = clock_;
+            break;
+        case Screen::Dice:
+            if (!dice_) BuildDice();
+            page = dice_;
+            break;
+        case Screen::Coin:
+            if (!coin_) BuildCoin();
+            page = coin_;
+            break;
+        case Screen::TicTacToe:
+            if (!ttt_) BuildTicTacToe();
+            if (game_.Over() || !ttt_busy_) TttReset();
+            page = ttt_;
+            break;
+    }
+    if (page) {
+        lv_obj_remove_flag(page, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_move_foreground(page);
+    }
+    ctl_->OnScreenChanged(s);
+}
+
+bool PetUi::HandleShake() {
+    if (current_ == Screen::Dice) {
+        RollDice();
+        return true;
+    }
+    if (current_ == Screen::Coin) {
+        FlipCoin();
+        return true;
+    }
+    return false;
+}
+
+// ---------------------------------------------------------------- menu
+
+void PetUi::BuildMenu() {
+    menu_ = NewPage();
+    lv_obj_add_flag(menu_, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(menu_, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(menu_, LV_SCROLLBAR_MODE_OFF);
+    lv_obj_set_flex_flow(menu_, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(menu_, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_top(menu_, 70, 0);
+    lv_obj_set_style_pad_bottom(menu_, 120, 0);
+    lv_obj_set_style_pad_row(menu_, 14, 0);
+    lv_obj_set_scroll_snap_y(menu_, LV_SCROLL_SNAP_CENTER);
+
+    lv_obj_t* title = lv_label_create(menu_);
+    lv_label_set_text(title, ctl_->settings().name.c_str());
+    lv_obj_set_style_text_color(title, lv_color_hex(accent_), 0);
+
+    theme_btn_label_ = lv_obj_get_child(AddButton(menu_, "Theme", [](lv_event_t* e) {
+        From(e)->ctl_->CycleTheme();
+    }), 0);
+
+    auto add_slider = [this](const char* name, int value, lv_event_cb_t cb) {
+        lv_obj_t* row = Plain(menu_);
+        lv_obj_set_size(row, 300, 70);
+        lv_obj_t* label = lv_label_create(row);
+        lv_label_set_text(label, name);
+        lv_obj_align(label, LV_ALIGN_TOP_MID, 0, 0);
+        lv_obj_t* slider = lv_slider_create(row);
+        lv_obj_set_size(slider, 260, 16);
+        lv_obj_align(slider, LV_ALIGN_BOTTOM_MID, 0, -6);
+        lv_slider_set_range(slider, 5, 100);
+        lv_slider_set_value(slider, value, LV_ANIM_OFF);
+        lv_obj_set_style_bg_color(slider, lv_color_hex(0x333333), LV_PART_MAIN);
+        lv_obj_set_style_bg_color(slider, lv_color_hex(accent_), LV_PART_INDICATOR);
+        lv_obj_set_style_bg_color(slider, lv_color_white(), LV_PART_KNOB);
+        lv_obj_add_event_cb(slider, cb, LV_EVENT_VALUE_CHANGED, this);
+        lv_obj_add_event_cb(slider, cb, LV_EVENT_RELEASED, this);
+        return slider;
+    };
+    bright_slider_ = add_slider("Brightness", ctl_->settings().brightness, [](lv_event_t* e) {
+        auto ui = From(e);
+        bool done = lv_event_get_code(e) == LV_EVENT_RELEASED;
+        ui->ctl_->SetBrightness(lv_slider_get_value(ui->bright_slider_), done);
+    });
+    volume_slider_ = add_slider("Volume", ctl_->settings().volume, [](lv_event_t* e) {
+        auto ui = From(e);
+        bool done = lv_event_get_code(e) == LV_EVENT_RELEASED;
+        ui->ctl_->SetVolume(lv_slider_get_value(ui->volume_slider_), done);
+    });
+    sound_btn_label_ = lv_obj_get_child(AddButton(menu_, "Sound", [](lv_event_t* e) {
+        From(e)->ctl_->ToggleSound();
+    }), 0);
+
+    rotate_btn_label_ = lv_obj_get_child(AddButton(menu_, "Rotate", [](lv_event_t* e) {
+        From(e)->ctl_->CycleRotation();
+    }), 0);
+    AddButton(menu_, "Clock", [](lv_event_t* e) { From(e)->Show(Screen::Clock); });
+    AddButton(menu_, "Dice", [](lv_event_t* e) { From(e)->Show(Screen::Dice); });
+    AddButton(menu_, "Coin flip", [](lv_event_t* e) { From(e)->Show(Screen::Coin); });
+    AddButton(menu_, "Tic-tac-toe", [](lv_event_t* e) { From(e)->Show(Screen::TicTacToe); });
+    AddButton(menu_, "Wi-Fi setup", [](lv_event_t* e) { From(e)->ctl_->RequestWifiConfig(); });
+    AddButton(menu_, "Back to face", [](lv_event_t* e) { From(e)->Show(Screen::Eyes); });
+}
+
+void PetUi::RefreshMenu() {
+    if (!menu_) return;
+    const auto& s = ctl_->settings();
+    char buf[48];
+    snprintf(buf, sizeof(buf), "Theme: %s", s.theme.c_str());
+    lv_label_set_text(theme_btn_label_, buf);
+    lv_label_set_text(sound_btn_label_, s.sound ? "Sound: on" : "Sound: off");
+    snprintf(buf, sizeof(buf), "Rotate: %d" LV_SYMBOL_REFRESH, s.rotation);
+    lv_label_set_text(rotate_btn_label_, buf);
+    lv_slider_set_value(bright_slider_, s.brightness, LV_ANIM_OFF);
+    lv_slider_set_value(volume_slider_, s.volume, LV_ANIM_OFF);
+}
+
+// ---------------------------------------------------------------- clock
+
+void PetUi::BuildClock() {
+    clock_ = NewPage();
+    lv_obj_add_flag(clock_, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(clock_, [](lv_event_t* e) { From(e)->Show(Screen::Eyes); }, LV_EVENT_CLICKED, this);
+
+    clock_time_ = lv_label_create(clock_);
+    lv_obj_set_style_text_font(clock_time_, &lv_font_montserrat_48, 0);
+    lv_obj_set_style_text_color(clock_time_, lv_color_hex(accent_), 0);
+    lv_obj_set_style_transform_scale(clock_time_, 512, 0);  // 2x
+    lv_obj_align(clock_time_, LV_ALIGN_CENTER, 0, -30);
+    lv_obj_update_layout(clock_time_);
+
+    clock_date_ = lv_label_create(clock_);
+    lv_obj_align(clock_date_, LV_ALIGN_CENTER, 0, 60);
+    clock_batt_ = lv_label_create(clock_);
+    lv_obj_set_style_text_font(clock_batt_, &lv_font_montserrat_28, 0);
+    lv_obj_align(clock_batt_, LV_ALIGN_CENTER, 0, 120);
+
+    clock_timer_ = lv_timer_create([](lv_timer_t* t) {
+        static_cast<PetUi*>(lv_timer_get_user_data(t))->UpdateClock();
+    }, 1000, this);
+}
+
+void PetUi::UpdateClock() {
+    if (!clock_ || current_ != Screen::Clock) return;
+    time_t now = time(nullptr);
+    struct tm t;
+    localtime_r(&now, &t);
+    char buf[48];
+    if (t.tm_year < 124) {
+        lv_label_set_text(clock_time_, "--:--");
+        lv_label_set_text(clock_date_, "Set the time from your phone");
+    } else {
+        strftime(buf, sizeof(buf), "%H:%M", &t);
+        lv_label_set_text(clock_time_, buf);
+        strftime(buf, sizeof(buf), "%a %d %b", &t);
+        lv_label_set_text(clock_date_, buf);
+    }
+    // Keep the 2x-scaled label centred: scale around its own centre.
+    lv_obj_update_layout(clock_time_);
+    lv_obj_set_style_transform_pivot_x(clock_time_, lv_obj_get_width(clock_time_) / 2, 0);
+    lv_obj_set_style_transform_pivot_y(clock_time_, lv_obj_get_height(clock_time_) / 2, 0);
+
+    int level = 0;
+    bool charging = false;
+    if (ctl_->Battery(level, charging)) {
+        snprintf(buf, sizeof(buf), "%s %d%%%s", LV_SYMBOL_BATTERY_FULL, level, charging ? " " LV_SYMBOL_CHARGE : "");
+        lv_label_set_text(clock_batt_, buf);
+    }
+}
+
+// ---------------------------------------------------------------- dice
+
+void PetUi::BuildDice() {
+    dice_ = NewPage();
+    die_ = Plain(dice_);
+    lv_obj_set_size(die_, 180, 180);
+    lv_obj_set_style_radius(die_, 32, 0);
+    lv_obj_set_style_bg_color(die_, lv_color_hex(accent_), 0);
+    lv_obj_set_style_bg_opa(die_, LV_OPA_COVER, 0);
+    lv_obj_align(die_, LV_ALIGN_CENTER, 0, -30);
+    lv_obj_add_flag(die_, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(die_, [](lv_event_t* e) { From(e)->RollDice(); }, LV_EVENT_CLICKED, this);
+    for (int i = 0; i < 7; ++i) {
+        pips_[i] = Plain(die_);
+        lv_obj_set_size(pips_[i], 34, 34);
+        lv_obj_set_style_radius(pips_[i], LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_color(pips_[i], lv_color_black(), 0);
+        lv_obj_set_style_bg_opa(pips_[i], LV_OPA_COVER, 0);
+        lv_obj_set_pos(pips_[i], kPipXY[i][0] - 17, kPipXY[i][1] - 17);
+    }
+    dice_label_ = lv_label_create(dice_);
+    lv_label_set_text(dice_label_, "Shake or tap to roll");
+    lv_obj_align(dice_label_, LV_ALIGN_CENTER, 0, 95);
+    AddBackButton(dice_);
+    SetDiceFace(1 + esp_random() % 6);
+}
+
+void PetUi::SetDiceFace(int face) {
+    for (int i = 0; i < 7; ++i) {
+        bool on = kFacePips[face] & (1 << (6 - i));
+        if (on) lv_obj_remove_flag(pips_[i], LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_add_flag(pips_[i], LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+void PetUi::RollDice() {
+    if (dice_timer_) return;  // already rolling
+    dice_ticks_ = 0;
+    lv_label_set_text(dice_label_, "Rolling...");
+    ctl_->PlaySfx(Sound::Dizzy);
+    dice_timer_ = lv_timer_create([](lv_timer_t* t) {
+        auto ui = static_cast<PetUi*>(lv_timer_get_user_data(t));
+        int face = 1 + esp_random() % 6;
+        ui->SetDiceFace(face);
+        lv_obj_set_style_transform_rotation(ui->die_, (ui->dice_ticks_ % 2) ? 120 : -120, 0);
+        if (++ui->dice_ticks_ >= 12) {
+            lv_obj_set_style_transform_rotation(ui->die_, 0, 0);
+            char buf[32];
+            snprintf(buf, sizeof(buf), "You rolled %d!", face);
+            lv_label_set_text(ui->dice_label_, buf);
+            ui->ctl_->PlaySfx(Sound::Pop);
+            lv_timer_delete(t);
+            ui->dice_timer_ = nullptr;
+        }
+    }, 70, this);
+    lv_obj_set_style_transform_pivot_x(die_, 90, 0);
+    lv_obj_set_style_transform_pivot_y(die_, 90, 0);
+}
+
+// ---------------------------------------------------------------- coin
+
+void PetUi::BuildCoin() {
+    coin_ = NewPage();
+    coin_disc_ = Plain(coin_);
+    lv_obj_set_size(coin_disc_, 200, 200);
+    lv_obj_set_style_radius(coin_disc_, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(coin_disc_, lv_color_hex(accent_), 0);
+    lv_obj_set_style_bg_opa(coin_disc_, LV_OPA_COVER, 0);
+    lv_obj_align(coin_disc_, LV_ALIGN_CENTER, 0, -30);
+    lv_obj_add_flag(coin_disc_, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(coin_disc_, [](lv_event_t* e) { From(e)->FlipCoin(); }, LV_EVENT_CLICKED, this);
+    coin_face_ = lv_label_create(coin_disc_);
+    lv_obj_set_style_text_font(coin_face_, &lv_font_montserrat_48, 0);
+    lv_obj_set_style_text_color(coin_face_, lv_color_black(), 0);
+    lv_label_set_text(coin_face_, "H");
+    lv_obj_center(coin_face_);
+    coin_label_ = lv_label_create(coin_);
+    lv_label_set_text(coin_label_, "Shake or tap to flip");
+    lv_obj_align(coin_label_, LV_ALIGN_CENTER, 0, 95);
+    AddBackButton(coin_);
+}
+
+void PetUi::FlipCoin() {
+    if (coin_timer_) return;
+    coin_ticks_ = 0;
+    coin_heads_ = esp_random() & 1;
+    lv_label_set_text(coin_label_, "Flipping...");
+    ctl_->PlaySfx(Sound::Pop);
+    coin_timer_ = lv_timer_create([](lv_timer_t* t) {
+        auto ui = static_cast<PetUi*>(lv_timer_get_user_data(t));
+        // Squash the disc horizontally to fake a 3D flip; swap the face at each edge-on moment.
+        static const int kWidths[] = {200, 140, 60, 10, 60, 140};
+        int phase = ui->coin_ticks_ % 6;
+        lv_obj_set_width(ui->coin_disc_, kWidths[phase]);
+        lv_obj_align(ui->coin_disc_, LV_ALIGN_CENTER, 0, -30);
+        if (phase == 3) lv_label_set_text(ui->coin_face_, (ui->coin_ticks_ / 6) % 2 ? "H" : "T");
+        if (++ui->coin_ticks_ >= 6 * 5) {
+            lv_obj_set_width(ui->coin_disc_, 200);
+            lv_obj_align(ui->coin_disc_, LV_ALIGN_CENTER, 0, -30);
+            lv_label_set_text(ui->coin_face_, ui->coin_heads_ ? "H" : "T");
+            lv_label_set_text(ui->coin_label_, ui->coin_heads_ ? "Heads!" : "Tails!");
+            ui->ctl_->PlaySfx(Sound::Happy);
+            lv_timer_delete(t);
+            ui->coin_timer_ = nullptr;
+        }
+    }, 40, this);
+}
+
+// ---------------------------------------------------------------- tic-tac-toe
+
+void PetUi::BuildTicTacToe() {
+    ttt_ = NewPage();
+    constexpr int kCell = 96, kGap = 10;
+    int grid = kCell * 3 + kGap * 2;
+    int x0 = (width_ - grid) / 2, y0 = (height_ - grid) / 2 - 10;
+    for (int i = 0; i < 9; ++i) {
+        lv_obj_t* cell = lv_button_create(ttt_);
+        StyleButton(cell, accent_, LV_OPA_10, 18);
+        lv_obj_set_size(cell, kCell, kCell);
+        lv_obj_set_pos(cell, x0 + (i % 3) * (kCell + kGap), y0 + (i / 3) * (kCell + kGap));
+        lv_obj_set_user_data(cell, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
+        lv_obj_t* mark = lv_label_create(cell);
+        lv_obj_set_style_text_font(mark, &lv_font_montserrat_48, 0);
+        lv_label_set_text(mark, "");
+        lv_obj_center(mark);
+        lv_obj_add_event_cb(cell, [](lv_event_t* e) {
+            auto ui = From(e);
+            int idx = static_cast<int>(reinterpret_cast<intptr_t>(lv_obj_get_user_data(lv_event_get_target_obj(e))));
+            if (ui->game_.Over()) {
+                ui->TttReset();
+                return;
+            }
+            if (ui->ttt_busy_ || !ui->game_.Play(idx, Cell::Player)) return;
+            ui->ctl_->PlaySfx(Sound::Pop);
+            ui->TttRedraw();
+            ui->TttFinishIfOver();
+            if (!ui->game_.Over()) {
+                ui->ttt_busy_ = true;
+                lv_label_set_text(ui->ttt_status_, "Hmm...");
+                ui->ttt_timer_ = lv_timer_create([](lv_timer_t* t) {
+                    auto u = static_cast<PetUi*>(lv_timer_get_user_data(t));
+                    lv_timer_delete(t);
+                    u->ttt_timer_ = nullptr;
+                    u->TttBotMove();
+                }, 550, ui);
+            }
+        }, LV_EVENT_CLICKED, this);
+        ttt_cells_[i] = cell;
+    }
+    ttt_status_ = lv_label_create(ttt_);
+    lv_obj_align(ttt_status_, LV_ALIGN_TOP_MID, 0, 34);
+    AddBackButton(ttt_);
+}
+
+void PetUi::TttReset() {
+    game_.Reset();
+    ttt_busy_ = false;
+    ttt_player_starts_ = !ttt_player_starts_;
+    TttRedraw();
+    if (ttt_player_starts_) {
+        lv_label_set_text(ttt_status_, "Your turn (X)");
+    } else {
+        lv_label_set_text(ttt_status_, "I'll start!");
+        TttBotMove();
+    }
+}
+
+void PetUi::TttRedraw() {
+    const auto& b = game_.board();
+    auto line = game_.WinningLine();
+    for (int i = 0; i < 9; ++i) {
+        lv_obj_t* mark = lv_obj_get_child(ttt_cells_[i], 0);
+        lv_label_set_text(mark, b[i] == Cell::Player ? "X" : (b[i] == Cell::Bot ? "O" : ""));
+        lv_obj_set_style_text_color(mark, b[i] == Cell::Bot ? lv_color_hex(accent_) : lv_color_white(), 0);
+        bool win = line[0] == i || line[1] == i || line[2] == i;
+        lv_obj_set_style_bg_opa(ttt_cells_[i], win ? LV_OPA_50 : LV_OPA_10, 0);
+    }
+}
+
+void PetUi::TttBotMove() {
+    ttt_busy_ = false;
+    if (game_.Over()) return;
+    game_.Play(game_.BestBotMove(Rand01()), Cell::Bot);
+    TttRedraw();
+    TttFinishIfOver();
+    if (!game_.Over()) lv_label_set_text(ttt_status_, "Your turn (X)");
+}
+
+void PetUi::TttFinishIfOver() {
+    if (!game_.Over()) return;
+    Cell w = game_.Winner();
+    if (w == Cell::Bot) {
+        lv_label_set_text(ttt_status_, "I win! Tap to replay");
+        ctl_->OnGameResult(Stimulus::GameBotWon);
+    } else if (w == Cell::Player) {
+        lv_label_set_text(ttt_status_, "You win! Tap to replay");
+        ctl_->OnGameResult(Stimulus::GameBotLost);
+    } else {
+        lv_label_set_text(ttt_status_, "Draw! Tap to replay");
+        ctl_->OnGameResult(Stimulus::GameDraw);
+    }
+}
+
+}  // namespace pet

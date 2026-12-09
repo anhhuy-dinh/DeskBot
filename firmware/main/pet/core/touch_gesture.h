@@ -1,0 +1,42 @@
+// Classifies a touch stroke into pet gestures. Pure logic (host-testable).
+#pragma once
+
+#include <cstdint>
+
+namespace pet {
+
+enum class TouchGesture : uint8_t {
+    None,
+    Tap,
+    LongPress,  // reported while still held (Poll), once per press
+    Pet,        // stroking back and forth
+    SwipeUp,
+    SwipeDown,
+    SwipeLeft,
+    SwipeRight,
+};
+
+class TouchGestureTracker {
+public:
+    void Press(int x, int y, uint32_t now_ms);
+    void Move(int x, int y, uint32_t now_ms);
+    // Returns LongPress once when the finger has been held still long enough.
+    TouchGesture Poll(uint32_t now_ms);
+    TouchGesture Release(int x, int y, uint32_t now_ms);
+
+    bool pressed() const { return pressed_; }
+    int start_x() const { return x0_; }
+    int start_y() const { return y0_; }
+
+private:
+    bool pressed_ = false;
+    bool long_fired_ = false;
+    int x0_ = 0, y0_ = 0, lx_ = 0, ly_ = 0;
+    int last_dx_sign_ = 0, last_dy_sign_ = 0;
+    int reversals_ = 0;
+    float path_ = 0;
+    int max_disp_ = 0;
+    uint32_t t0_ = 0;
+};
+
+}  // namespace pet
