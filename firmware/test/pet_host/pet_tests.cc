@@ -8,6 +8,7 @@
 #include "sfx.h"
 #include "alarm.h"
 #include "timer_clock.h"
+#include "pomodoro.h"
 #include "motion_detector.h"
 #include "themes.h"
 #include "tictactoe.h"
@@ -273,7 +274,35 @@ static void TestTimerClock() {
     CHECK(!t.countdown());
 }
 
+static void TestPomodoro() {
+    Pomodoro p;
+    p.SetPreset(30, 10);
+    CHECK(!p.running() && p.phase() == Pomodoro::Phase::Focus && p.round() == 1);
+    CHECK(p.RemainingMs(0) == 30u * 60000);
+    p.Start(0);
+    CHECK(!p.Update(29u * 60000));
+    CHECK(p.RemainingMs(29u * 60000) == 60000);
+    // Focus ends: break starts, the change is reported once.
+    CHECK(p.Update(30u * 60000));
+    CHECK(p.phase() == Pomodoro::Phase::Break && p.RemainingMs(30u * 60000) == 10u * 60000);
+    CHECK(!p.Update(30u * 60000 + 1000));
+    // Pausing freezes the clock.
+    p.Pause(35u * 60000);
+    CHECK(p.RemainingMs(50u * 60000) == 5u * 60000);
+    p.Start(50u * 60000);
+    // Break ends: next focus round.
+    CHECK(p.Update(55u * 60000));
+    CHECK(p.phase() == Pomodoro::Phase::Focus && p.round() == 2);
+    // Presets only change while stopped, and reset the cycle.
+    p.SetPreset(50, 10);
+    CHECK(p.focus_min() == 30);
+    p.Reset();
+    p.SetPreset(50, 10);
+    CHECK(p.focus_min() == 50 && p.round() == 1 && p.RemainingMs(0) == 50u * 60000);
+}
+
 int main() {
+    TestPomodoro();
     TestTimerClock();
     TestAlarm();
     TestSfx();

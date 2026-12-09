@@ -15,7 +15,7 @@
 namespace pet {
 namespace {
 
-const char* kScreenNames[] = {"eyes", "menu", "clock", "dice", "coin", "ttt", "settime", "alarmset", "alarm", "timer"};
+const char* kScreenNames[] = {"eyes", "menu", "clock", "dice", "coin", "ttt", "settime", "alarmset", "alarm", "timer", "pomodoro", "countdown"};
 constexpr int kScreenCount = sizeof(kScreenNames) / sizeof(kScreenNames[0]);
 constexpr int kFirstYear = 2025, kYearCount = 16;
 
@@ -76,12 +76,12 @@ void PetUi::Create(lv_obj_t* parent, int width, int height, PetController* contr
     lv_obj_add_event_cb(parent_, GestureCb, LV_EVENT_GESTURE, this);
     // Drives the timer in the background (and its page when it is shown).
     timer_tick_ = lv_timer_create([](lv_timer_t* t) {
-        static_cast<PetUi*>(lv_timer_get_user_data(t))->UpdateTimer();
+        static_cast<PetUi*>(lv_timer_get_user_data(t))->TickClocks();
     }, 200, this);
 }
 
 bool PetUi::IsFunction(Screen s) {
-    return s == Screen::Eyes || s == Screen::Clock || s == Screen::AlarmSet || s == Screen::Timer ||
+    return s == Screen::Eyes || s == Screen::Clock || s == Screen::AlarmSet || s == Screen::Timer || s == Screen::Pomodoro ||
            s == Screen::Dice || s == Screen::Coin || s == Screen::TicTacToe;
 }
 
@@ -111,7 +111,7 @@ void PetUi::GestureCb(lv_event_t* e) {
 }
 
 bool PetUi::NextFunction() {
-    static const Screen kOrder[] = {Screen::Eyes, Screen::Clock, Screen::AlarmSet, Screen::Timer,
+    static const Screen kOrder[] = {Screen::Eyes, Screen::Clock, Screen::AlarmSet, Screen::Timer, Screen::Pomodoro,
                                     Screen::Dice, Screen::Coin, Screen::TicTacToe};
     constexpr int n = sizeof(kOrder) / sizeof(kOrder[0]);
     for (int i = 0; i < n; ++i) {
@@ -134,7 +134,7 @@ void PetUi::SetAccent(uint32_t rgb) {
         }
     }
     ttt_busy_ = false;
-    for (lv_obj_t** page : {&menu_, &clock_, &dice_, &coin_, &ttt_, &settime_, &alarmset_, &ring_, &timer_}) {
+    for (lv_obj_t** page : {&menu_, &clock_, &dice_, &coin_, &ttt_, &settime_, &alarmset_, &ring_, &timer_, &pomo_page_, &count_}) {
         if (*page) {
             lv_obj_delete_async(*page);
             *page = nullptr;
@@ -172,7 +172,7 @@ lv_obj_t* PetUi::AddBackButton(lv_obj_t* page) {
 }
 
 void PetUi::Show(Screen s) {
-    lv_obj_t* pages[] = {menu_, clock_, dice_, coin_, ttt_, settime_, alarmset_, ring_, timer_};
+    lv_obj_t* pages[] = {menu_, clock_, dice_, coin_, ttt_, settime_, alarmset_, ring_, timer_, pomo_page_, count_};
     for (lv_obj_t* p : pages) {
         if (p) lv_obj_add_flag(p, LV_OBJ_FLAG_HIDDEN);
     }
@@ -215,6 +215,16 @@ void PetUi::Show(Screen s) {
         case Screen::Timer:
             if (!timer_) BuildTimer();
             page = timer_;
+            break;
+        case Screen::Pomodoro:
+            if (!pomo_page_) BuildPomodoro();
+            UpdatePomodoroPage(lv_tick_get());
+            page = pomo_page_;
+            break;
+        case Screen::Countdown:
+            if (!count_) BuildCountdown();
+            UpdateCountdown(lv_tick_get());
+            page = count_;
             break;
         case Screen::Dice:
             if (!dice_) BuildDice();
@@ -618,6 +628,8 @@ void PetUi::BuildTimer() {
         } else {
             ui->timer_clock_.Start(now);
             ui->ctl_->PlaySfx(Sound::Pop);
+            ui->StartedClock();
+            return;
         }
         ui->UpdateTimer();
     }, 190, 62);
@@ -628,10 +640,6 @@ void PetUi::BuildTimer() {
 
 void PetUi::UpdateTimer() {
     uint32_t now = lv_tick_get();
-    if (timer_clock_.CheckFinished(now)) {
-        SetRingMessage(LV_SYMBOL_BELL "  Time's up!  " LV_SYMBOL_BELL);
-        ctl_->RingNow();
-    }
     if (!timer_ || current_ != Screen::Timer) return;
     uint32_t s = (timer_clock_.ShownMs(now) + (timer_clock_.countdown() ? 999 : 0)) / 1000;
     char buf[16];
@@ -640,6 +648,201 @@ void PetUi::UpdateTimer() {
     lv_label_set_text(timer_time_, buf);
     lv_label_set_text(timer_title_, timer_clock_.countdown() ? "Timer" : "Stopwatch");
     lv_label_set_text(timer_start_label_, timer_clock_.running() ? "Pause" : "Start");
+}
+
+// ---------------------------------------------------------------- pomodoro
+
+namespace {
+constexpr int kPomoPresets[3][2] = {{30, 10}, {40, 10}, {50, 10}};
+void FormatMmSs(char* buf, size_t n, uint32_t ms, bool round_up) {
+    uint32_t s = (ms + (round_up ? 999 : 0)) / 1000;
+    if (s >= 3600) snprintf(buf, n, "%u:%02u:%02u", (unsigned)(s / 3600), (unsigned)(s / 60 % 60), (unsigned)(s % 60));
+    else snprintf(buf, n, "%02u:%02u", (unsigned)(s / 60), (unsigned)(s % 60));
+}
+}  // namespace
+
+void PetUi::BuildPomodoro() {
+    pomo_page_ = NewPage();
+    lv_obj_t* title = lv_label_create(pomo_page_);
+    lv_label_set_text(title, "Pomodoro");
+    lv_obj_set_style_text_color(title, lv_color_hex(accent_), 0);
+    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 52);
+    for (int i = 0; i < 3; ++i) {
+        char label[8];
+        snprintf(label, sizeof(label), "%d/%d", kPomoPresets[i][0], kPomoPresets[i][1]);
+        lv_obj_t* b = AddButton(pomo_page_, label, [](lv_event_t* e) {
+            auto ui = From(e);
+            int idx = static_cast<int>(reinterpret_cast<intptr_t>(lv_obj_get_user_data(lv_event_get_target_obj(e))));
+            if (ui->pomo_.running()) return;  // pause/reset first
+            ui->pomo_.SetPreset(kPomoPresets[idx][0], kPomoPresets[idx][1]);
+            ui->ctl_->PlaySfx(Sound::Pop);
+            ui->UpdatePomodoroPage(lv_tick_get());
+        }, 108, 54);
+        lv_obj_set_user_data(b, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
+        lv_obj_align(b, LV_ALIGN_CENTER, (i - 1) * 116, -100);
+        pomo_presets_[i] = b;
+    }
+    pomo_time_ = lv_label_create(pomo_page_);
+    lv_obj_set_style_text_font(pomo_time_, &lv_font_montserrat_48, 0);
+    lv_obj_align(pomo_time_, LV_ALIGN_CENTER, 0, -18);
+    pomo_phase_ = lv_label_create(pomo_page_);
+    lv_obj_set_style_text_color(pomo_phase_, lv_color_hex(0xAAAAAA), 0);
+    lv_obj_align(pomo_phase_, LV_ALIGN_CENTER, 0, 34);
+
+    lv_obj_t* start = AddButton(pomo_page_, "Start", [](lv_event_t* e) {
+        auto ui = From(e);
+        uint32_t now = lv_tick_get();
+        if (ui->pomo_.running()) {
+            ui->pomo_.Pause(now);
+            ui->UpdatePomodoroPage(now);
+        } else {
+            ui->pomo_.Start(now);
+            ui->ctl_->PlaySfx(Sound::Pop);
+            ui->StartedClock();
+        }
+    }, 150, 60);
+    lv_obj_align(start, LV_ALIGN_CENTER, -62, 105);
+    pomo_start_label_ = lv_obj_get_child(start, 0);
+    lv_obj_t* reset = AddButton(pomo_page_, "Reset", [](lv_event_t* e) {
+        auto ui = From(e);
+        ui->pomo_.Reset();
+        ui->UpdatePomodoroPage(lv_tick_get());
+    }, 110, 60);
+    lv_obj_align(reset, LV_ALIGN_CENTER, 85, 105);
+}
+
+void PetUi::UpdatePomodoroPage(uint32_t now) {
+    if (!pomo_page_ || current_ != Screen::Pomodoro) return;
+    char buf[32];
+    FormatMmSs(buf, sizeof(buf), pomo_.RemainingMs(now), true);
+    lv_label_set_text(pomo_time_, buf);
+    bool focus = pomo_.phase() == Pomodoro::Phase::Focus;
+    snprintf(buf, sizeof(buf), focus ? "Focus - round %d" : "Break - round %d", pomo_.round());
+    lv_label_set_text(pomo_phase_, buf);
+    lv_label_set_text(pomo_start_label_, pomo_.running() ? "Pause" : "Start");
+    for (int i = 0; i < 3; ++i) {
+        bool sel = pomo_.focus_min() == kPomoPresets[i][0] && pomo_.break_min() == kPomoPresets[i][1];
+        lv_obj_set_style_bg_opa(pomo_presets_[i], sel ? LV_OPA_70 : LV_OPA_20, 0);
+    }
+}
+
+// ---------------------------------------------------------------- countdown pop-up
+
+void PetUi::BuildCountdown() {
+    count_ = NewPage();
+    lv_obj_add_flag(count_, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(count_, [](lv_event_t* e) {
+        auto ui = From(e);
+        ui->peek_until_ms_ = 0;
+        ui->next_peek_ms_ = lv_tick_get() + 10000;
+        ui->Show(Screen::Eyes);
+    }, LV_EVENT_CLICKED, this);
+    count_title_ = lv_label_create(count_);
+    lv_obj_set_style_text_font(count_title_, &lv_font_montserrat_28, 0);
+    lv_obj_set_style_text_color(count_title_, lv_color_hex(accent_), 0);
+    lv_obj_align(count_title_, LV_ALIGN_CENTER, 0, -110);
+    count_time_ = lv_label_create(count_);
+    lv_obj_set_style_text_font(count_time_, &lv_font_montserrat_48, 0);
+    lv_obj_set_style_transform_scale(count_time_, 640, 0);  // 2.5x
+    lv_obj_align(count_time_, LV_ALIGN_CENTER, 0, 10);
+}
+
+void PetUi::UpdateCountdown(uint32_t now) {
+    if (!count_ || current_ != Screen::Countdown) return;
+    char buf[32];
+    bool final30 = false;
+    if (pomo_.running()) {
+        uint32_t rem = pomo_.RemainingMs(now);
+        final30 = rem <= 30000;
+        FormatMmSs(buf, sizeof(buf), rem, true);
+        lv_label_set_text(count_time_, buf);
+        char title[32];
+        snprintf(title, sizeof(title), pomo_.phase() == Pomodoro::Phase::Focus ? "Focus - round %d" : "Break",
+                 pomo_.round());
+        lv_label_set_text(count_title_, static_cast<int32_t>(now - banner_until_ms_) < 0 ? banner_text_ : title);
+    } else {
+        uint32_t shown = timer_clock_.ShownMs(now);
+        final30 = timer_clock_.countdown() && shown <= 30000;
+        FormatMmSs(buf, sizeof(buf), shown, timer_clock_.countdown());
+        lv_label_set_text(count_time_, buf);
+        lv_label_set_text(count_title_, timer_clock_.countdown() ? "Timer" : "Stopwatch");
+    }
+    // The final 30 s are drawn in the accent colour.
+    lv_obj_set_style_text_color(count_time_, final30 ? lv_color_hex(accent_) : lv_color_white(), 0);
+    lv_obj_update_layout(count_time_);
+    lv_obj_set_style_transform_pivot_x(count_time_, lv_obj_get_width(count_time_) / 2, 0);
+    lv_obj_set_style_transform_pivot_y(count_time_, lv_obj_get_height(count_time_) / 2, 0);
+}
+
+void PetUi::DebugClock(const std::string& cmd) {
+    uint32_t now = lv_tick_get();
+    int n = 0;
+    if (sscanf(cmd.c_str(), "timer %d", &n) == 1 && n > 0) {
+        timer_clock_.Reset();
+        timer_clock_.AddMs(static_cast<uint32_t>(n) * 1000, now);
+        timer_clock_.Start(now);
+        StartedClock();
+    } else if (sscanf(cmd.c_str(), "pomo %d", &n) == 1 && n >= 0 && n < 3) {
+        pomo_.Reset();
+        pomo_.SetPreset(kPomoPresets[n][0], kPomoPresets[n][1]);
+        pomo_.Start(now);
+        StartedClock();
+    } else if (cmd == "stop") {
+        timer_clock_.Reset();
+        pomo_.Reset();
+    }
+}
+
+void PetUi::StartedClock() {
+    uint32_t now = lv_tick_get();
+    next_peek_ms_ = now + 10000;
+    peek_until_ms_ = 0;
+    Show(Screen::Eyes);
+}
+
+void PetUi::TickClocks() {
+    uint32_t now = lv_tick_get();
+    if (timer_clock_.CheckFinished(now)) {
+        SetRingMessage(LV_SYMBOL_BELL "  Time's up!  " LV_SYMBOL_BELL);
+        ctl_->RingNow();
+        if (current_ == Screen::Countdown) Show(Screen::Eyes);
+    }
+    if (pomo_.Update(now)) {
+        bool brk = pomo_.phase() == Pomodoro::Phase::Break;
+        banner_text_ = brk ? "Break time!" : "Back to focus!";
+        banner_until_ms_ = now + 5000;
+        ctl_->PlaySfx(Sound::Alarm);
+        ctl_->PostExpression(brk ? Expression::Joy : Expression::Wink, 2000);
+        if (current_ == Screen::Eyes || current_ == Screen::Countdown) {
+            Show(Screen::Countdown);
+            peek_until_ms_ = now + 5000;
+            next_peek_ms_ = now + 10000;
+        }
+    }
+
+    // Pop the big countdown up over the face: 3 s every 10 s, and for the whole last 30 s.
+    bool active = CountdownActive();
+    if (!active) {
+        if (current_ == Screen::Countdown) Show(Screen::Eyes);
+    } else {
+        bool final30 = pomo_.running() ? pomo_.RemainingMs(now) <= 30000
+                                       : timer_clock_.countdown() && timer_clock_.ShownMs(now) <= 30000;
+        if (current_ == Screen::Eyes) {
+            if (final30 || static_cast<int32_t>(now - next_peek_ms_) >= 0) {
+                Show(Screen::Countdown);
+                peek_until_ms_ = final30 ? 0 : now + 3000;
+                next_peek_ms_ = now + 10000;
+            }
+        } else if (current_ == Screen::Countdown && !final30 && peek_until_ms_ != 0 &&
+                   static_cast<int32_t>(now - peek_until_ms_) >= 0) {
+            peek_until_ms_ = 0;
+            Show(Screen::Eyes);
+        }
+    }
+
+    UpdateTimer();
+    UpdatePomodoroPage(now);
+    UpdateCountdown(now);
 }
 
 // ---------------------------------------------------------------- dice

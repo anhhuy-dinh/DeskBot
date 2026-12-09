@@ -761,12 +761,16 @@ void PetController::EverySecond(uint32_t now) {
     }
     // Apps fall back to the face after a while without any touch (LVGL tracks input).
     // (Not while the alarm rings or the face is peeking at the clock by itself.)
-    if (ui_.current() != Screen::Eyes && ui_.current() != Screen::Alarm && auto_clock_until_ == 0 &&
+    if (ui_.current() != Screen::Eyes && ui_.current() != Screen::Alarm && ui_.current() != Screen::Countdown &&
+        auto_clock_until_ == 0 &&
         lv_display_get_inactive_time(nullptr) > kUiTimeoutMs) {
         ui_.Show(Screen::Eyes);
     }
     hal_.display->eyes().SetBaseExpression(base);
-    if (ui_.current() == Screen::Eyes) IdleQuirks(base, asleep, now);
+    // A running timer or pomodoro keeps the pet awake and the screen bright.
+    bool clock_running = ui_.CountdownActive();
+    if (clock_running) asleep = false;
+    if (ui_.current() == Screen::Eyes && !clock_running) IdleQuirks(base, asleep, now);
     if (asleep && !dimmed_ && ui_.current() == Screen::Eyes) {
         dimmed_ = true;
         if (hal_.backlight) hal_.backlight->SetBrightness(kSleepBrightness);
@@ -882,6 +886,11 @@ std::string PetController::StatusJson() {
 
 void PetController::DebugExpression(const std::string& name) {
     PostExpression(ExpressionFromName(name), 4000);
+}
+
+void PetController::DebugClock(const std::string& cmd) {
+    DisplayLockGuard lock(hal_.display);
+    ui_.DebugClock(cmd);
 }
 
 void PetController::DebugImu() {

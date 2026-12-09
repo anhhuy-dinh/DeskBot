@@ -10,10 +10,13 @@
 #include "mood.h"
 #include "tictactoe.h"
 #include "timer_clock.h"
+#include "pomodoro.h"
 
 namespace pet {
 
-enum class Screen : uint8_t { Eyes, Menu, Clock, Dice, Coin, TicTacToe, SetTime, AlarmSet, Alarm, Timer };
+enum class Screen : uint8_t {
+    Eyes, Menu, Clock, Dice, Coin, TicTacToe, SetTime, AlarmSet, Alarm, Timer, Pomodoro, Countdown,
+};
 
 const char* ScreenName(Screen s);
 bool ScreenFromName(const std::string& name, Screen& out);
@@ -34,6 +37,10 @@ public:
     void RefreshMenu();
     // Text on the ringing screen ("Wake up!" for the alarm, "Time's up!" for the timer).
     void SetRingMessage(const char* text);
+    // A timer, stopwatch or pomodoro is running (keeps the screen awake).
+    // Debug console: "timer <seconds>", "pomo <0..2>", "stop".
+    void DebugClock(const std::string& cmd);
+    bool CountdownActive() const { return timer_clock_.running() || pomo_.running(); }
 
 private:
     lv_obj_t* NewPage();
@@ -46,6 +53,13 @@ private:
     void BuildAlarmRing();
     void BuildTimer();
     void UpdateTimer();
+    void BuildPomodoro();
+    void UpdatePomodoroPage(uint32_t now);
+    void BuildCountdown();
+    void UpdateCountdown(uint32_t now);
+    // Called every 200 ms: finishes timers, advances the pomodoro, pops the countdown up.
+    void TickClocks();
+    void StartedClock();  // after Start: back to the face, countdown peeks follow
     static bool IsFunction(Screen s);
     void UpdateAlarmToggle();
     lv_obj_t* MakeRoller(lv_obj_t* parent, const char* options, int w, int x, int y, bool big);
@@ -116,6 +130,22 @@ private:
     lv_obj_t* timer_title_ = nullptr;
     lv_obj_t* timer_time_ = nullptr;
     lv_obj_t* timer_start_label_ = nullptr;
+
+    Pomodoro pomo_;
+    lv_obj_t* pomo_page_ = nullptr;
+    lv_obj_t* pomo_time_ = nullptr;
+    lv_obj_t* pomo_phase_ = nullptr;
+    lv_obj_t* pomo_start_label_ = nullptr;
+    lv_obj_t* pomo_presets_[3] = {};
+
+    // Big-number countdown that pops up over the face while a clock runs.
+    lv_obj_t* count_ = nullptr;
+    lv_obj_t* count_title_ = nullptr;
+    lv_obj_t* count_time_ = nullptr;
+    uint32_t next_peek_ms_ = 0;
+    uint32_t peek_until_ms_ = 0;
+    uint32_t banner_until_ms_ = 0;
+    const char* banner_text_ = "";
 
     lv_obj_t* dice_ = nullptr;
     lv_obj_t* die_ = nullptr;

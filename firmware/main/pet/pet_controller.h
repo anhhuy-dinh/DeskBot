@@ -110,6 +110,7 @@ public:
     void DebugEvent(const std::string& name);
     void DebugScreen(const std::string& name);
     void DebugImu();
+    void DebugClock(const std::string& cmd);
     bool sd_mounted() const { return sd_mounted_; }
     // SD card capacity and free space in bytes (false if no card).
     bool SdUsage(uint64_t& total, uint64_t& free_bytes) const;

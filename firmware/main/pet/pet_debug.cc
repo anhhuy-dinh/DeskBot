@@ -122,6 +122,8 @@ void Handle(char* line) {
         } else {
             printf("MEM sdcard   not mounted\n");
         }
+    } else if (strcmp(line, "clock") == 0) {
+        pc.DebugClock(a);
     } else if (strcmp(line, "alarm") == 0) {
         int h = 0, m = 0;
         if (a == "off") {
