@@ -4,12 +4,13 @@
 
 **An expressive little desk pet for the Waveshare ESP32-S3 1.75" round AMOLED**
 
-Animated eyes · moods · motion reactions · mini games · alarm · timer · pomodoro
+Animated eyes · moods · motion reactions · talks with Muse · mini games · alarm · timer · pomodoro
 
 ![ESP32-S3](https://img.shields.io/badge/ESP32--S3-E7352C?logo=espressif&logoColor=white)
 ![ESP-IDF](https://img.shields.io/badge/ESP--IDF-v6.1-blue)
 ![LVGL](https://img.shields.io/badge/LVGL-9-2ea44f)
-![Offline](https://img.shields.io/badge/works-offline-8a2be2)
+![Pet works offline](https://img.shields.io/badge/pet-works%20offline-8a2be2)
+![Muse](https://img.shields.io/badge/Muse-needs%20Wi--Fi-ff70a6)
 ![License](https://img.shields.io/badge/license-MIT-yellow)
 
 <img src="assets/screenshots/face-neutral.jpg" width="150"> <img src="assets/screenshots/face-laugh.jpg" width="150"> <img src="assets/screenshots/face-vortex.jpg" width="150"> <img src="assets/screenshots/face-heart-eyes.jpg" width="150">
@@ -18,19 +19,41 @@ Animated eyes · moods · motion reactions · mini games · alarm · timer · po
 
 ---
 
+## 🌐 Install in your browser
+
+No tools, no code: open **[anhhuy-dinh.github.io/DeskBot](https://anhhuy-dinh.github.io/DeskBot/)** in Chrome or Edge on a computer, plug in the board and click **Install**. The same site sets up Wi-Fi, your Muse token and your Gemini key over USB, with step-by-step guides.
+
+> 🚧 The site goes live once GitHub Pages is enabled for this repository. Until then, open `site/index.html` from a local web server, or build from source ([Quick start](#-quick-start)).
+
+| Step | What |
+|:---:|---|
+| 1️⃣ | **Flash** DeskBot from the browser ([ESP Web Tools](https://github.com/esphome/esp-web-tools)) |
+| 2️⃣ | **Wi-Fi**: name and password, sent over USB |
+| 3️⃣ | **Muse token**: your own free SDK token from [gadgets.muse.ai](https://gadgets.muse.ai) |
+| 4️⃣ | **Pair** in the Muse app: pick `MuseGadget-XXXXXX`, tap the circle on DeskBot's screen |
+| 5️⃣ | **Voice** (optional): a free [Gemini API key](https://aistudio.google.com) for spoken replies |
+| 6️⃣ | **Use it**: double-tap the eyes and talk |
+
+Web Serial works in desktop Chrome, Edge and Opera only (not Safari, Firefox or phones).
+
+---
+
 ## ✨ Highlights
 
 | | |
 |---|---|
 | 👀 **Living face** | Shaded eyes, a mouth, blinks, glances and 27 expressions |
+| 🗣️ **Talk to Muse** | Double-tap the eyes and speak; Muse's reply shows in a bubble |
+| 🎙️ **Natural voice** | With a free Gemini key, DeskBot speaks the replies, and its mouth and eyes move with the voice |
+| 💤 **Naps and night hours** | Gets bored, yawns and naps, wakes by itself, and sleeps through the night |
 | 🫨 **Feels motion** | Shake, knock, pick up, drop, tilt or flip it, and it reacts |
 | 👆 **Touch** | Tap, pet, hold and swipe gestures |
 | 🔊 **Funny sounds** | Boings, giggles and slide whistles, all synthesized on the bot (no audio files) |
 | ⏰ **Clock tools** | Clock, daily alarm, timer, stopwatch and pomodoro |
 | 🎲 **Mini games** | Dice, coin flip and tic-tac-toe (it never loses) |
-| 🎨 **Themes** | 6 built-in themes, plus your own from the microSD card |
+| 🎨 **Themes** | 7 built-in themes, plus your own from the microSD card |
 | 📱 **Phone page** | Settings and a live screen preview at `http://deskbot.local` |
-| 🔌 **Offline first** | Wi-Fi is optional |
+| 🔌 **Offline first** | The pet needs no Wi-Fi; Muse and the phone page do |
 
 ---
 
@@ -58,6 +81,7 @@ Animated eyes · moods · motion reactions · mini games · alarm · timer · po
 | Gesture | Action |
 |:---|:---|
 | 👉 **Tap** | A random reaction: giggle, wink, boing… |
+| 👆👆 **Double-tap the eyes** | 🗣️ Talk to Muse (tap to send early, or to stop the voice) |
 | 🤚 **Stroke back and forth** | Petting: happy, shy, heart eyes |
 | ✋ **Hold 5 s** | ⚙️ Opens the settings (a ring fills while you hold) |
 | ⬅️ **Swipe left** | ▶️ Next function |
@@ -72,7 +96,7 @@ Animated eyes · moods · motion reactions · mini games · alarm · timer · po
 | ✊ Knock | 😮 Surprised / 🤨 suspicious |
 | 🫴 Pick up / drop | 😲 Slide whistle / 😵 x x eyes |
 | 🙃 Upside down | 😱 Scared until upright |
-| 💤 Left alone | 🥱 Bored → yawns → sleeps (screen dims) |
+| 💤 Left alone | 🥱 Bored → yawns → naps (screen dims) → wakes by itself; at night (22:00–07:00) it sleeps until touched |
 
 ---
 
@@ -102,11 +126,32 @@ Hold the face for **5 s** to open:
 
 - 🎨 Theme · 🔆 Brightness · 🔊 Volume · 🔈 Sound
 - 🔄 Rotate (0 / 90 / 180 / 270°)
-- 👄 Mouth on/off · 💤 Sleep after
+- 👄 Mouth on/off · 💤 Sleep after · 🌅 Wake after (nap length)
 - 🕒 Set time · ⏰ Alarm
-- 📶 Wi-Fi setup
+- 📶 Wi-Fi setup · 🗣️ Muse (pair / forget)
 
 <br clear="right">
+
+---
+
+## 🗣️ Muse
+
+DeskBot talks to Meta's Muse through the [Muse gadget SDK](https://github.com/facebookincubator/muse-gadget-sdk).
+
+1. 🔑 **Token:** each person needs their own free SDK token (`mgst_…`) from [gadgets.muse.ai](https://gadgets.muse.ai). Personal, non-commercial use.
+2. 📲 **Pair:** with a token stored, DeskBot advertises over Bluetooth as `MuseGadget-XXXXXX`. Add it in the Muse app and tap the circle on DeskBot's screen.
+3. 👆👆 **Talk:** double-tap the eyes, speak, and stop. About a second of quiet sends your note (or tap to send early). The reply shows as text in a bubble.
+4. 🎙️ **Voice (optional):** with a free [Google Gemini API key](https://aistudio.google.com) DeskBot speaks the reply instead. The free tier allows about 3 spoken replies a minute and a small daily amount; after that, replies are text until it resets.
+
+Set the token, key and Wi-Fi from the [install site](https://anhhuy-dinh.github.io/DeskBot/setup.html), or with `scripts/muse_token.sh` / `scripts/gemini_key.sh` (they read `.env`, see [Quick start](#-quick-start)).
+
+### 🔒 Privacy
+
+- 🎤 The microphone only listens during a note. What you say is never logged.
+- 🗨️ For spoken replies, only Muse's **reply text** is sent to Google, never your voice. On the free tier Google may use that text to improve its products.
+- 🔑 The token and key are stored unencrypted in the bot's flash. If the bot is lost or given away, revoke the token at gadgets.muse.ai and delete the key in AI Studio.
+- 🌐 The setup page sends keys only to the USB port: no third-party scripts, no storage, and its Content-Security-Policy blocks all network requests.
+- 📱 The phone page (`http://deskbot.local`) has no password: anyone on your Wi-Fi can open it.
 
 ---
 
@@ -127,6 +172,8 @@ Hold the face for **5 s** to open:
 
 ## 🚀 Quick start
 
+> 👋 Not a developer? Use the [install site](https://anhhuy-dinh.github.io/DeskBot/) instead.
+
 **1️⃣ Install** [ESP-IDF v6.1](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/get-started/)
 
 **2️⃣ Build and flash**
@@ -142,12 +189,37 @@ scripts/release.sh flash        # build → releases/deskbot-<ver>.bin → flash
 **3️⃣ (Optional) Wi-Fi:** Settings → **Wi-Fi setup** → join the `DeskBot-XXXX` hotspot → enter your Wi-Fi.
 Then open **http://deskbot.local** on a phone on the same network.
 
+**4️⃣ (Optional) Muse:** put your keys in `.env` (git-ignored, `chmod 600`), plug in the bot and send them:
+
+```sh
+# .env
+MUSE_SDK_TOKEN=mgst_xxxxxxxx
+GEMINI_API_KEY=xxxxxxxx
+
+scripts/muse_token.sh           # stores the token, prints `muse status` (token hidden)
+scripts/gemini_key.sh           # stores the key, prints `muse voice status` (key hidden)
+```
+
+Then pair in the Muse app.
+
 <details>
 <summary>📦 Flash a prebuilt image instead</summary>
 
 ```sh
 esptool.py --chip esp32s3 write_flash 0x0 deskbot-<version>.bin
 ```
+</details>
+
+<details>
+<summary>🌐 Update the install site</summary>
+
+```sh
+scripts/site_firmware.sh             # build, copy the 5 parts to site/firmware/, write manifest.json
+scripts/site_firmware.sh --no-build  # use the existing firmware/build
+scripts/site_firmware.sh --check     # safety check only
+```
+
+The safety check fails if anything under `site/` contains a `.env` value, an SDK token or a Google API key, or is a copy of a `backups/` image. Commit `site/` and push to `main`: [`.github/workflows/pages.yml`](.github/workflows/pages.yml) publishes it (it never builds firmware).
 </details>
 
 ---
@@ -185,8 +257,15 @@ Examples are in [`sd-card/themes/`](sd-card/themes/).
 | `cmd "screen timer"` | Open a screen |
 | `cmd "clock timer 45"` | Start a 45 s timer (`pomo 0`, `pause`, `stop`) |
 | `cmd "alarm 07:30"` | Set the alarm (`alarm off`) |
-| `cmd "wifi <ssid> <pass>"` | Save a Wi-Fi network (`scan` lists networks) |
+| `cmd "wifi <ssid> <pass>"` | Save a Wi-Fi network and reboot (`scan` lists networks). Password with spaces: `wifi "My Home" pass word` |
 | `cmd "mem"` | RAM, PSRAM and SD card usage |
+| `cmd "muse status"` | Token (length and short hash only), pairing, chat and link state |
+| `cmd "muse token <mgst_…>"` | Store the SDK token (`muse forget-token` erases it) |
+| `cmd "muse pair"` | Advertise to the Muse app (`muse forget` unpairs) |
+| `cmd "muse talk"` | Start a voice turn, as a double tap (`muse talk stop`, `muse talk status`) |
+| `cmd "muse say <text>"` | Send a typed turn and print the reply |
+| `cmd "muse voice status"` | Spoken replies: model, timings, cooldowns (never the key) |
+| `cmd "muse voice key <key>"` | Store the Gemini key (`forget-key`, `on`, `off`, `name Kore`, `say <text>`) |
 
 </details>
 
@@ -212,8 +291,10 @@ DeskBot/
 │           ├── eye_renderer.*        #   👀 procedural face
 │           ├── pet_ui.*              #   📱 screens and apps
 │           ├── pet_controller.*      #   🧠 sensors → mood → face
-│           └── pet_web.*             #   🌐 phone page
-├── scripts/                          # 🛠️ build, flash, USB console
+│           ├── pet_web.*             #   🌐 phone page
+│           └── muse/                 #   🗣️ Muse pairing, chat, talk and Gemini voice
+├── site/                             # 🌐 install site (GitHub Pages): flash, setup, guides
+├── scripts/                          # 🛠️ build, flash, USB console, keys, site firmware
 ├── sd-card/themes/                   # 🎨 sample themes
 └── assets/screenshots/               # 🖼️ README images
 ```
@@ -235,6 +316,11 @@ flowchart LR
   U --> D
   S --> A[🔈 Speaker]
   W[🌐 Phone page] <--> C
+  M[🎤 Mic] --> K[🗣️ Muse talk]
+  C <--> K
+  K <--> X[☁️ Muse]
+  K --> G[🎙️ Gemini TTS]
+  G --> A
 ```
 </details>
 
@@ -243,11 +329,14 @@ flowchart LR
 ## 🙏 Credits
 
 - 🧱 [xiaozhi-esp32](https://github.com/78/xiaozhi-esp32): firmware base (MIT)
+- 🗣️ [Meta Muse gadget SDK](https://github.com/facebookincubator/muse-gadget-sdk): Muse pairing and chat components (Apache-2.0), see [`firmware/components/MUSE_NOTICE.md`](firmware/components/MUSE_NOTICE.md)
+- 🎙️ [Google Gemini API](https://ai.google.dev): text-to-speech for spoken replies (your own key)
+- 🌐 [ESP Web Tools](https://github.com/esphome/esp-web-tools): browser flashing on the install site (Apache-2.0, vendored in `site/vendor/`)
 - 🖼️ [LVGL](https://lvgl.io): graphics
 - ⚙️ [ESP-IDF](https://github.com/espressif/esp-idf): SDK
 
-All faces, sounds and UI are drawn or synthesized in code. No bitmaps or recordings.
+All faces, sounds and UI are drawn or synthesized in code. No bitmaps or recordings. Not affiliated with Meta or Google.
 
 ## 📄 License
 
-[MIT](LICENSE) © Anh-Huy DINH. The `firmware/` base keeps its own [MIT notice](firmware/LICENSE).
+[MIT](LICENSE) © Anh-Huy DINH. The `firmware/` base keeps its own [MIT notice](firmware/LICENSE); the Muse SDK components keep their Apache-2.0 headers.

@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>DeskBot setup: Wi-Fi, Muse token and voice key</title>
+<meta name="description" content="Send your Wi-Fi, Muse token and Gemini key to DeskBot over USB.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="setup.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="index.html"><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><circle cx="20" cy="20" r="18.5" fill="#05070d" stroke="#2b3656" stroke-width="2"/><rect x="9.5" y="12.5" width="8.5" height="13" rx="4" fill="#2ec4ff"/><rect x="22" y="12.5" width="8.5" height="13" rx="4" fill="#2ec4ff"/></svg><span>DeskBot</span></a>
+    <nav class="site-nav" aria-label="Main"><ul><li><a href="index.html">Home</a></li><li><a href="install.html">Install</a></li><li><a href="setup.html" aria-current="page">Setup</a></li><li><a href="use.html">Using DeskBot</a></li><li><a href="help.html">Help</a></li></ul></nav>
+  </div>
+</header>
+<main id="main" class="wrap">
+
+<h1>DeskBot setup</h1>
+<p class="lead">Connect DeskBot with its USB cable, then fill in the boxes below. Each one is sent straight to DeskBot, which saves it.</p>
+
+<div class="note" id="browsers">
+  <p><strong>Use Chrome, Edge or Opera on a computer</strong> (Windows, Mac, Linux or a Chromebook).
+  These pages talk to DeskBot over the USB cable with a browser feature called Web Serial.
+  Safari, Firefox and phone or tablet browsers don't have it.</p>
+</div>
+
+
+<div class="tip" id="privacy">
+  <p><strong>Your keys go only to DeskBot.</strong> What you type here travels over the USB cable to DeskBot and nowhere else.
+  This page has no trackers or outside scripts, makes no internet connections and doesn't save anything in your browser.
+  Leaving or reloading the page forgets what you typed.</p>
+</div>
+
+<section class="card" aria-labelledby="connect-title">
+  <h2 id="connect-title">Connect to DeskBot</h2>
+  <p>Plug DeskBot into this computer with a USB-C data cable. Close the install page and any other program using the board first.</p>
+  <div class="conn">
+    <button type="button" id="connect">Connect to DeskBot</button>
+    <button type="button" id="disconnect" class="secondary hidden">Disconnect</button>
+    <span><span id="conn-dot" class="dot" aria-hidden="true"></span> <span id="conn-text">Not connected</span></span>
+  </div>
+  <p class="hint">Pick <strong>USB JTAG/serial debug unit</strong> in the list. Not listed? <button type="button" id="connect-any" class="secondary toggle">Show all devices</button></p>
+  <p id="conn-result" class="result" role="status" aria-live="polite"></p>
+  <p id="unsupported" class="result bad hidden">This browser can't talk to DeskBot over USB. Open this page in Chrome or Edge on a computer.</p>
+</section>
+
+<form id="wifi-form" autocomplete="off" novalidate>
+<fieldset id="wifi" disabled>
+  <legend>Step 2: Wi-Fi</legend>
+  <p>DeskBot needs Wi-Fi for Muse and the phone page. It only sees <strong>2.4&nbsp;GHz</strong> networks.</p>
+  <label for="ssid">Wi-Fi name</label>
+  <div class="field"><input type="text" id="ssid" name="ssid" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" required></div>
+  <p class="hint">Upper and lower case matter.</p>
+  <label for="wifi-pass">Wi-Fi password</label>
+  <div class="field">
+    <input type="password" id="wifi-pass" name="wifi-pass" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button type="button" class="secondary toggle" data-show="wifi-pass" aria-pressed="false">Show</button>
+  </div>
+  <p class="hint">Leave it empty for an open network.</p>
+  <div class="actions"><button type="submit">Save Wi-Fi</button></div>
+  <p id="wifi-result" class="result" role="status" aria-live="polite"></p>
+</fieldset>
+</form>
+
+<form id="muse-form" autocomplete="off" novalidate>
+<fieldset id="muse" disabled>
+  <legend>Step 3: Muse token</legend>
+  <p>Paste your personal SDK token. It starts with <code>mgst_</code>. <a href="muse-token.html">How to get one</a>.</p>
+  <label for="token">Muse token</label>
+  <div class="field">
+    <input type="password" id="token" name="token" placeholder="mgst_xxxxxxxx" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+    <button type="button" class="secondary toggle" data-show="token" aria-pressed="false">Show</button>
+  </div>
+  <div class="actions"><button type="submit">Save token</button></div>
+  <p id="muse-result" class="result" role="status" aria-live="polite"></p>
+  <p class="hint">Next: <a href="pair.html">pair with the Muse app</a> (step 4). DeskBot waits for the app once the token is saved.</p>
+</fieldset>
+</form>
+
+<form id="voice-form" autocomplete="off" novalidate>
+<fieldset id="voice" disabled>
+  <legend>Step 5: Gemini key (optional)</legend>
+  <p>A free Google Gemini key lets DeskBot speak Muse's replies. <a href="gemini-key.html">How to get one</a>.</p>
+  <label for="gkey">Gemini key</label>
+  <div class="field">
+    <input type="password" id="gkey" name="gkey" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+    <button type="button" class="secondary toggle" data-show="gkey" aria-pressed="false">Show</button>
+  </div>
+  <div class="actions"><button type="submit">Save key</button></div>
+  <p id="voice-result" class="result" role="status" aria-live="polite"></p>
+</fieldset>
+</form>
+
+<fieldset id="check" disabled>
+  <legend>Check</legend>
+  <p>Ask DeskBot how it's doing: Wi-Fi, Muse and its voice.</p>
+  <div class="actions"><button type="button" id="check-btn">Check</button></div>
+  <p id="check-result" class="result" role="status" aria-live="polite"></p>
+  <ul id="check-summary" class="summary"></ul>
+</fieldset>
+
+<details>
+  <summary>What DeskBot said</summary>
+  <p class="hint">DeskBot's own replies. Anything that looks like a password, token or key is hidden as &bull;&bull;&bull;.</p>
+  <pre id="log" class="log"></pre>
+</details>
+
+<div class="note">
+  <p>DeskBot keeps your Wi-Fi password, token and key in its memory without encryption. If you lose the board or give it away, delete the token at gadgets.muse.ai and the key in AI Studio. See <a href="help.html#give-away">Help</a>.</p>
+</div>
+
+<div class="next"><a class="btn secondary" href="install.html">Back to step 1</a><a class="btn" href="use.html">Step 6: use it</a></div>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <p>DeskBot is a free, open-source hobby project (MIT license). Source code: <a href="https://github.com/anhhuy-dinh/DeskBot">github.com/anhhuy-dinh/DeskBot</a>.</p>
+    <p>Not affiliated with Waveshare, Espressif, Meta or Google. Flashing uses <a href="https://github.com/esphome/esp-web-tools">ESP Web Tools</a> (Apache-2.0).</p>
+  </div>
+</footer>
+</body>
+</html>

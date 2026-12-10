@@ -1,0 +1,33 @@
+{
+  "name": "DeskBot",
+  "version": "0.1.0-59d6361",
+  "new_install_prompt_erase": true,
+  "new_install_improv_wait_time": 0,
+  "builds": [
+    {
+      "chipFamily": "ESP32-S3",
+      "parts": [
+        {
+          "path": "bootloader.bin",
+          "offset": 0
+        },
+        {
+          "path": "partition-table.bin",
+          "offset": 32768
+        },
+        {
+          "path": "ota_data_initial.bin",
+          "offset": 53248
+        },
+        {
+          "path": "deskbot.bin",
+          "offset": 131072
+        },
+        {
+          "path": "assets.bin",
+          "offset": 12582912
+        }
+      ]
+    }
+  ]
+}

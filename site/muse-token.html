@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Step 3: get your Muse token</title>
+<meta name="description" content="How to get a Muse SDK token for DeskBot.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="index.html"><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><circle cx="20" cy="20" r="18.5" fill="#05070d" stroke="#2b3656" stroke-width="2"/><rect x="9.5" y="12.5" width="8.5" height="13" rx="4" fill="#2ec4ff"/><rect x="22" y="12.5" width="8.5" height="13" rx="4" fill="#2ec4ff"/></svg><span>DeskBot</span></a>
+    <nav class="site-nav" aria-label="Main"><ul><li><a href="index.html">Home</a></li><li><a href="install.html">Install</a></li><li><a href="setup.html">Setup</a></li><li><a href="use.html">Using DeskBot</a></li><li><a href="help.html">Help</a></li></ul></nav>
+  </div>
+</header>
+<main id="main" class="wrap">
+<nav aria-label="Setup steps"><ol class="stepper"><li><a href="install.html">1. Flash</a></li><li><a href="setup.html#wifi">2. Wi-Fi</a></li><li><span aria-current="step">3. Muse token</span></li><li><a href="pair.html">4. Pair</a></li><li><a href="gemini-key.html">5. Voice key</a></li><li><a href="use.html">6. Use it</a></li></ol></nav>
+<h1>Step 3: get your Muse token</h1>
+<p class="lead">DeskBot talks to Muse with a personal key called an <strong>SDK token</strong>. It's free. Each person needs their own.</p>
+
+<h2>Get the token</h2>
+<ol>
+  <li>Open <a href="https://gadgets.muse.ai">gadgets.muse.ai</a> and sign in. The free plan is enough.</li>
+  <li>Look for <strong>SDK tokens</strong> (in your account settings) and create a token.</li>
+  <li>Copy the token. It starts with <code>mgst_</code>, for example <code>mgst_xxxxxxxx</code>.</li>
+</ol>
+<p class="muted small">The site's menus may look a little different from this description. Look for &ldquo;SDK token&rdquo;.</p>
+
+<h2>Send it to DeskBot</h2>
+<ol>
+  <li>Open the <a href="setup.html#muse">setup page</a> and click <strong>Connect to DeskBot</strong>.</li>
+  <li>Paste the token in the <strong>Muse token</strong> box and click <strong>Save token</strong>.</li>
+  <li>DeskBot answers &ldquo;Token saved&rdquo; and starts waiting for the Muse app. Go on to <a href="pair.html">step 4</a>.</li>
+</ol>
+
+<h2>Keep it safe</h2>
+<ul>
+  <li>Treat the token like a password. Don't share it or post it online.</li>
+  <li>The token is for personal, non-commercial use. Don't sell or give away a DeskBot that still carries your token.</li>
+  <li>DeskBot keeps the token in its memory without encryption, so anyone with the board and a USB cable could read it. If you lose the board or give it away, delete the token at gadgets.muse.ai and make a new one.</li>
+</ul>
+
+<div class="next"><a class="btn secondary" href="setup.html#wifi">Back</a><a class="btn" href="setup.html#muse">Send the token</a></div>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <p>DeskBot is a free, open-source hobby project (MIT license). Source code: <a href="https://github.com/anhhuy-dinh/DeskBot">github.com/anhhuy-dinh/DeskBot</a>.</p>
+    <p>Not affiliated with Waveshare, Espressif, Meta or Google. Flashing uses <a href="https://github.com/esphome/esp-web-tools">ESP Web Tools</a> (Apache-2.0).</p>
+  </div>
+</footer>
+</body>
+</html>
