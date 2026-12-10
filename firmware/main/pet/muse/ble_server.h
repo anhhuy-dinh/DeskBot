@@ -75,6 +75,10 @@ bool ble_server_power_off(void);
 
 void ble_server_start(const char *device_name, const ble_callbacks_t *cb);
 void ble_server_begin_advertising(void);
+// DeskBot: advertise after setup too (flags byte LINK_ADV_SET_UP); new pairing
+// sessions are still refused once set up. Takes effect at the next
+// ble_server_begin_advertising() / reconnect.
+void ble_server_set_keep_after_setup(bool keep);
 void ble_server_stop_advertising(bool disconnect_client);
 
 // Disconnect the current GATT client without changing advertising policy.

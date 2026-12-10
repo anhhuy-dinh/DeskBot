@@ -60,6 +60,9 @@ bool HasDeviceKeyBinding();
 // wiped unless PRESENT; the caller wipes it after use (device_key_wipe).
 enum class DeviceKeyState { kAbsent, kPresent, kUnusable };
 DeviceKeyState LoadDeviceKeyBinding(device_key_binding_t* out);
+// Keep Bluetooth on after pairing (key ble_keep; on unless set to "0").
+bool SetKeepBle(bool on);
+bool KeepBle();
 bool MarkSetupComplete();
 bool SetupComplete();
 

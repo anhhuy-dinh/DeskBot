@@ -44,6 +44,7 @@ extern "C" {
 #include "cJSON.h"
 #include "link_pairing.h"
 }
+#include "muse_control.h"
 #include "muse_glue.h"
 #include "muse_setup_wifi.h"
 #include "muse_store.h"
@@ -467,7 +468,7 @@ void StopSetupBle(const char* reason) {
     SetupWindowLockTake();
     AdvanceConfirmGenerationLocked();
     SetupWindowLockGive();
-    ESP_LOGI(TAG, "setup complete via %s; stopping BLE", reason);
+    ESP_LOGI(TAG, "setup complete via %s; BLE stops unless kept on", reason);
     if (xTaskCreate(ShutdownBleTask, "ble_stop", kTaskStack, nullptr, 4, nullptr) != pdPASS) {
         ESP_LOGW(TAG, "failed to start BLE stop task");
         ble_server_stop_advertising(false);
@@ -731,8 +732,10 @@ void FinishSetupResetWithGateHeld() {
     ble_server_send_status("unpaired");
     link_pairing_reset();
     // Every reset path (BLE unpair, Forget, a revoked token) ends here: the chat
-    // session re-reads the (now erased) pairing and drops its VM.
+    // session re-reads the (now erased) pairing and drops its VM, and so does the
+    // Link control session.
     ChatPairingChanged();
+    LinkPairingChanged();
 }
 
 bool ResetSetupWithGateHeld(const char* source) {
@@ -909,6 +912,8 @@ void SetPairedCallback(std::function<void()> cb) {
     std::lock_guard<std::recursive_mutex> g(g_cb_mutex);
     g_paired_cb = std::move(cb);
 }
+
+void SetBleUi(const char* state) { UiSetBle(state); }
 
 void SetSetupDoneHook(std::function<void()> hook) {
     std::lock_guard<std::recursive_mutex> g(g_cb_mutex);

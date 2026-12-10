@@ -158,6 +158,13 @@ bool MarkSetupComplete() {
 
 bool SetupComplete() { return ReadString(kSetupCompleteKey) == "1"; }
 
+bool SetKeepBle(bool on) {
+    const std::string v = on ? "1" : "0";
+    return WriteString("ble_keep", &v);
+}
+
+bool KeepBle() { return ReadString("ble_keep") != "0"; }
+
 namespace {
 const char* const kDeviceKeyKeys[] = {"dev_key", "dev_key_id", "bound_vm_id", "bound_vm_kind"};
 

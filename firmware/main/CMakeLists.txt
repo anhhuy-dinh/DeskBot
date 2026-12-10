@@ -1033,6 +1033,8 @@ if(CONFIG_BOARD_TYPE_DESKBOT_AMOLED_1_75)
             # The chat session ported from the SDK's components/muse (the Voice PE's subset)
             ${CMAKE_CURRENT_SOURCE_DIR}/pet/muse/chat/*.c
             ${CMAKE_CURRENT_SOURCE_DIR}/pet/muse/chat/*.cpp
+            # The Link control session ported from the SDK's main/noise_control.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/pet/muse/control/*.cpp
         )
         list(APPEND SOURCES ${PET_MUSE_SOURCES})
     endif()

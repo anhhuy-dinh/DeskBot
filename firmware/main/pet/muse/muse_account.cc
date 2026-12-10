@@ -42,6 +42,7 @@ extern "C" {
 #include "vm_connect.h"
 }
 #include "muse_compat.h"
+#include "muse_control.h"
 #include "muse_glue.h"
 #include "muse_provision.h"
 #include "muse_store.h"
@@ -160,6 +161,7 @@ void HandleRevokedGateHeld(const char* context) {
     }
     g_revoked = true;
     ChatPairingChanged();  // the session forgets its VM and stops connecting
+    LinkPairingChanged();  // so does the Link control session
 }
 
 // ensure_access_token_ready_with_gate_held(): leave a usable access token in NVS,

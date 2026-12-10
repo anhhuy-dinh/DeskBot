@@ -98,3 +98,36 @@ DeskBot glue, derived from the SDK and carrying its Apache-2.0 header with a
 Not ported: `minimp3` and `test_reply.mp3` (no reply speech yet),
 `muse_chat_link.c` (the no-PSRAM backend), `muse_voice_call*` (realtime voice).
 
+## Files ported for the Muse Link control session
+
+From the same commit. The SDK's own firmware keeps a control session to the VM
+open whenever it is set up (`esp32/main/noise_control.cpp`, started by `app.c`);
+it registers the device (`link.register`), which is what makes the Muse app and
+server see it online. DeskBot ports the part a Wi-Fi Link needs for that:
+connect, register, keep alive, reconnect, close on unpair. Each file keeps its
+Apache-2.0 header; a changed file says "Modified for DeskBot".
+
+| File | From | Changes |
+| --- | --- | --- |
+| `main/pet/muse/control/noise_control.cpp` | `esp32/main/noise_control.cpp` | Trimmed to the Wi-Fi control session: TLS (certificate bundle, allowed hosts only), WebSocket upgrade, keyless Noise handshake, `POST /api/gadget/control`, `link.register` (node id, BLE name as display name, family `gadget`, model id `muse-gadget-waveshare-s3-175`, model name "DeskBot (...)", SSID), the register reply, `link.heartbeat` (after registration, then daily), WebSocket keepalive pings, the 150 s silence timeout, `node.unpaired` (`ws_unpaired`), `device.health` / `device.guide` / `unsupported` replies, `link.result`, and the reconnect policy (1-15 s backoff, 60 s after an auth refusal, `ws_auth_failed` / `ws_refresh_needed`). Left out: the tunnel and `net.forward`, extra daemon requests, the agent-name fetch, the device-key handshake and its results (DeskBot is built without `CONFIG_HOMEHUB_DEVICE_KEY_AUTH`), the BLE device session and active tasks, error reports, connectivity history (`link_events`, `link_probe`), the session watchdog, power save, TLS session resumption (off in DeskBot's sdkconfig), the command callback and every board, display, voice and app command. Buffers: the reference's no-daemon-requests sizes (12 KB frame scratch, 12 KB outbound scratch, 8 KB BodyChunks), 16 KB WebSocket buffers (not the protocol maximum: only control JSON crosses this session), all from PSRAM; the upgrade request and response buffers and the register JSON prefer PSRAM, and the upgrade request (it holds the bearer) is wiped before it's freed. The session task's 12 KB stack is in PSRAM (`xTaskCreatePinnedToCoreWithCaps`, ended with `vTaskDeleteWithCaps`), on core 1 at priority 3 (reference: any core at 5; core 0 at 5 starved DeskBot's main loop), and its result queue is in PSRAM. `noise_tx_has_dma_headroom()` and its 16 KB / 2 KB reserves are copied in from `noise_tunnel.cpp` / `noise_tunnel_internal.h`. `device.guide` returns DeskBot's own text; `device.health` reports uptime, free memory, SSID and version (battery fields null: the session task never reads the AXP2101). Adds `noise_ctrl_ping()` (one `link.heartbeat` now, as `noise_ctrl_ble_ping()` does over BLE) and `noise_ctrl_link_status()` for the console. |
+| `main/pet/muse/control/noise_control.h` | `esp32/main/noise_control.h` | Trimmed to the declarations above; adds `noise_ctrl_ping()` and `noise_ctrl_link_status()`. Kept declarations verbatim. |
+| `main/pet/muse/control/noise_upgrade.h` | `esp32/main/` | None. |
+| `main/pet/muse/control/ws_mask.h` | `esp32/main/` | None. |
+| `main/pet/muse/control/register_family.h` | `esp32/main/` | None (`noise_control.cpp` defines `CONFIG_MUSE_DEVICE_MODEL_ID` / `_NAME` before including it). |
+
+DeskBot glue, derived from the SDK and carrying its Apache-2.0 header with a
+"Modified for DeskBot" line: `main/pet/muse/muse_control.{h,cc}`, `app.c`'s
+control-session upkeep for a Wi-Fi Link (`noise_ctrl_init`, `connect_vm_target`,
+`muse_keep_vm_session`'s 5-60 s retry, and `on_ws_control_status`'s reactions:
+refetch the VM token on `ws_auth_failed` / `ws_refresh_needed`, end the session
+and forget the pairing on `ws_unpaired`, as `ws_unpaired_task` does) on a keeper
+task with a 6 KB PSRAM stack (core 1, priority 2). The VM and its token come
+from `muse_account`'s `HatchVmCredentials` (the same choice as the chat
+session); the pairing from RAM copies taken by `StartLink()` /
+`LinkPairingChanged()`, which are called next to the chat session's hooks
+(setup reset, Forget, a revoked token, a new pairing). Console: `muse link`,
+`muse link ping`, and a line in `muse status`.
+
+Not ported for the control session: `noise_tunnel*`, `tunnel_relay`,
+`tunnel_netif`, `link_events`, `link_probe`, `muse_wdt`, `muse_stack`,
+`error_report`, `bug_report`, `fast_gcm`, `mg_ble` (BLE device session).

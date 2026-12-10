@@ -28,6 +28,7 @@
 #include "sfx.h"
 #include "wifi_manager.h"
 #if CONFIG_PET_MUSE
+#include "muse/muse_control.h"
 #include "muse/muse_glue.h"
 #include "muse/muse_pairing.h"
 #include "muse/muse_store.h"
@@ -130,6 +131,10 @@ void PetController::Start(const PetHal& hal) {
     if (!muse::IsPaired() && !muse::SdkToken().empty()) muse::StartPairing();
     // The Muse chat session (its own PSRAM-stack task): connects once Wi-Fi is up.
     if (muse::IsPaired()) muse::StartChat();
+    // The Muse Link control session (registers the bot so Muse sees it online): starts
+    // once Wi-Fi is up and stays connected.
+    if (muse::IsPaired()) muse::StartLink();
+    muse::StartKeptBle();  // paired and "keep BLE on": the app still sees the bot
 #endif
     ESP_LOGI(TAG, "Pet started (theme=%s, sd=%d)", settings_.theme.c_str(), sd_mounted_);
 }
@@ -750,9 +755,18 @@ void PetController::ServiceMuse() {
         ESP_LOGW(TAG, "Muse pairing revoked; pair again in the Muse app");
         if (!muse::SdkToken().empty()) muse::StartPairing();
     }
+    if (muse::TakeServerUnpaired()) {
+        // The Link control session got node.unpaired: the device was removed in the
+        // Muse app. Erase the pairing and go back to setup, as the SDK does.
+        ESP_LOGW(TAG, "Muse unpaired this device; forgetting the pairing");
+        // A busy operation gate (a VM lookup) can make it fail: try again next tick,
+        // as the reference keeps s_unpair_pending until the reset runs.
+        if (!muse::Forget()) muse::RearmServerUnpaired();
+    }
     if (muse_paired_.exchange(false)) {
         ESP_LOGI(TAG, "Muse paired");
         muse::StartChat();  // or re-read the new pairing
+        muse::StartLink();  // registers the new pairing with Muse
         {
             DisplayLockGuard lock(hal_.display);
             hal_.display->eyes().React(Expression::Starstruck, 2500);

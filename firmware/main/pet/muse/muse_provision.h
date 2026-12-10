@@ -54,5 +54,7 @@ void SetPromptCallback(std::function<void(bool)> cb);
 void SetPairedCallback(std::function<void()> cb);
 // Fired once auth_ok went out; BLE stops afterwards (muse_pairing.cc).
 void SetSetupDoneHook(std::function<void()> hook);
+// The "ble=" word muse status shows (advertising / off ...).
+void SetBleUi(const char* state);
 
 }  // namespace pet::muse::provision

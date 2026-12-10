@@ -10,6 +10,8 @@
 //                         (bench: physical access), erase the Muse credentials
 //   muse vms | muse chat | muse say <text> -> the account's VMs (no tokens), the chat
 //                         session's state, a typed turn (reply logged with its timing)
+//   muse link [ping]   -> the Link control session's state (connected, registered, last
+//                         ping, reconnects); ping sends one link.heartbeat (session.ping)
 #include "pet_debug.h"
 
 #include <driver/usb_serial_jtag.h>
@@ -37,6 +39,7 @@
 #include <vector>
 
 #include "muse/muse_account.h"
+#include "muse/muse_control.h"
 #include "muse/muse_glue.h"
 #include "muse/muse_pairing.h"
 #include "muse/muse_store.h"
@@ -189,7 +192,8 @@ void Say(const std::string& text) {
 }
 
 // "muse token <t>" | "muse status" | "muse forget-token" | "muse pair" | "muse confirm" |
-// "muse forget" | "muse vms" | "muse chat" | "muse say <text>". No secret is ever printed.
+// "muse forget" | "muse ble on|off" | "muse vms" | "muse chat" | "muse say <text>" | "muse link [ping]".
+// No secret is ever printed.
 void HandleMuse(const std::string& a) {
     size_t sp = a.find(' ');
     std::string sub = a.substr(0, sp);
@@ -203,6 +207,24 @@ void HandleMuse(const std::string& a) {
         printf("MUSE token: %s\n", muse::Fingerprint(muse::SdkToken()).c_str());
         printf("MUSE %s\n", muse::StatusLine().c_str());
         printf("MUSE chat: %s\n", muse::ChatStatusLine().c_str());
+        printf("MUSE link: %s\n", muse::LinkShortStatus().c_str());
+    } else if (sub == "link") {
+        if (rest == "ping") {
+            printf("MUSE link ping: %s\n", muse::LinkPing() ? "sent" : "no registered session");
+        } else {
+            // One "MUSE link" line per status line.
+            std::string st = muse::LinkStatusLine();
+            size_t pos = 0;
+            while (pos <= st.size()) {
+                size_t nl = st.find('\n', pos);
+                if (nl == std::string::npos) nl = st.size();
+                printf("MUSE link: %s\n", st.substr(pos, nl - pos).c_str());
+                pos = nl + 1;
+            }
+        }
+    } else if (sub == "ble") {
+        if (rest == "on" || rest == "off") muse::SetBleAfterPairing(rest == "on");
+        printf("MUSE ble after pairing: %s; %s\n", muse::KeepBle() ? "on" : "off", muse::StatusLine().c_str());
     } else if (sub == "pair") {
         muse::StartPairing();
         printf("MUSE %s\n", muse::StatusLine().c_str());
@@ -219,7 +241,7 @@ void HandleMuse(const std::string& a) {
         Say(rest);
     } else {
         printf("usage: muse token <mgst_...> | muse status | muse forget-token | muse pair | muse confirm | "
-               "muse forget | muse vms | muse chat | muse say <text>\n");
+               "muse forget | muse ble on|off | muse vms | muse chat | muse say <text> | muse link [ping]\n");
     }
 }
 #endif

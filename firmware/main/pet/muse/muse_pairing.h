@@ -17,10 +17,16 @@ void StartPairing();
 // can bring it back. Called by itself ~2 s after a successful setup. Not from the
 // NimBLE host task.
 void StopBle();
+// Bluetooth after pairing: on (the default) keeps advertising so the phone app
+// still sees the device; new pairings are refused until Forget(). Saved in NVS.
+// StartKeptBle() brings it up at boot on a paired device when it's on. Any task
+// with an internal-RAM stack.
+void SetBleAfterPairing(bool on);
+void StartKeptBle();
 bool IsPaired();
 // Erases the Muse credentials (the SDK token stays) and goes back to setup
 // advertising (StartPairing()).
-void Forget();
+bool Forget();  // false: not erased (the operation gate was busy); nothing changed
 // One line, no secrets: paired?, node id, API host, preferred VM, BLE / setup state.
 std::string StatusLine();
 

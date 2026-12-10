@@ -98,6 +98,10 @@ static bool s_gatt_failed;   // a service didn't register: never advertise
 static bool s_shutting_down = false;
 static bool s_synced = false;
 static bool s_advertising_enabled = false;
+// DeskBot: keep advertising Link setup (with LINK_ADV_SET_UP) after setup, so the
+// phone app still sees the device. A new pairing_client_hello is still refused
+// with error_pairing_unavailable once set up (handle_rx).
+static bool s_keep_after_setup = false;
 static bool s_advertising_active = false;
 static bool s_plaintext_status_blocked = false;
 static void send_hello_answer_plaintext(const char *status);   /* the re-setup rate's answer */
@@ -1036,7 +1040,11 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg) {
 // false). Without a companion service Link setup is advertised only before
 // setup, while advertising is enabled.
 static bool advertising_wanted(void) {
-    return !config_setup_complete() && s_advertising_enabled;
+    return (!config_setup_complete() || s_keep_after_setup) && s_advertising_enabled;
+}
+
+void ble_server_set_keep_after_setup(bool keep) {
+    s_keep_after_setup = keep;
 }
 
 static void start_advertising(void) {
