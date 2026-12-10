@@ -12,6 +12,8 @@
 //                         session's state, a typed turn (reply logged with its timing)
 //   muse link [ping]   -> the Link control session's state (connected, registered, last
 //                         ping, reconnects); ping sends one link.heartbeat (session.ping)
+//   muse talk [stop|status] -> a voice turn, as a double tap on the face (stop: end the
+//                         note now, or drop the reply); status: state, timings, levels
 #include "pet_debug.h"
 
 #include <driver/usb_serial_jtag.h>
@@ -43,6 +45,7 @@
 #include "muse/muse_glue.h"
 #include "muse/muse_pairing.h"
 #include "muse/muse_store.h"
+#include "muse/muse_talk.h"
 #endif
 
 #define TAG "PetDebug"
@@ -192,7 +195,8 @@ void Say(const std::string& text) {
 }
 
 // "muse token <t>" | "muse status" | "muse forget-token" | "muse pair" | "muse confirm" |
-// "muse forget" | "muse ble on|off" | "muse vms" | "muse chat" | "muse say <text>" | "muse link [ping]".
+// "muse forget" | "muse ble on|off" | "muse vms" | "muse chat" | "muse say <text>" | "muse link [ping]" |
+// "muse talk [stop|status]".
 // No secret is ever printed.
 void HandleMuse(const std::string& a) {
     size_t sp = a.find(' ');
@@ -239,9 +243,19 @@ void HandleMuse(const std::string& a) {
         printf("MUSE chat: %s\n", muse::ChatStatusLine().c_str());
     } else if (sub == "say") {
         Say(rest);
+    } else if (sub == "talk") {
+        if (rest.empty() || rest == "stop") {
+            // On the pet task, as the gesture: the face and the bubble follow the turn.
+            PetController::GetInstance().RequestTalk(rest.empty());
+            printf("MUSE talk: %s (chat %s)\n", rest.empty() ? "start requested" : "stop requested",
+                   muse::ChatReady() ? "ready" : "not ready");
+        } else {
+            printf("MUSE talk: %s\n", muse::talk::StatusLine().c_str());
+        }
     } else {
         printf("usage: muse token <mgst_...> | muse status | muse forget-token | muse pair | muse confirm | "
-               "muse forget | muse ble on|off | muse vms | muse chat | muse say <text> | muse link [ping]\n");
+               "muse forget | muse ble on|off | muse vms | muse chat | muse say <text> | muse link [ping] | "
+               "muse talk [stop|status]\n");
     }
 }
 #endif

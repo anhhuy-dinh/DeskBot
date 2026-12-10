@@ -32,6 +32,7 @@
 #include "muse/muse_glue.h"
 #include "muse/muse_pairing.h"
 #include "muse/muse_store.h"
+#include "muse/muse_talk.h"
 #endif
 
 #define TAG "PetController"
@@ -582,7 +583,10 @@ void PetController::ApplyStimulus(Stimulus s, uint32_t now) {
 
 void PetController::HandleGesture(TouchGesture g, uint32_t now) {
     switch (g) {
-        case TouchGesture::Tap: ApplyStimulus(Stimulus::Tap, now); break;
+        case TouchGesture::Tap:
+            if (!HandleTalkTap()) ApplyStimulus(Stimulus::Tap, now);
+            break;
+        case TouchGesture::DoubleTap: StartTalk(now); break;
         case TouchGesture::Pet: ApplyStimulus(Stimulus::Pet, now); break;
         case TouchGesture::LongPress: ApplyStimulus(Stimulus::LongPress, now); break;
         case TouchGesture::Hold: {  // held 5 s: settings
@@ -638,6 +642,156 @@ void PetController::HandleMotion(MotionEvent e, uint32_t now) {
         case MotionEvent::None: break;
     }
 }
+
+// ------------------------------------------------------------------ talking to Muse
+
+void PetController::WakeScreen() {
+    if (!dimmed_) return;
+    dimmed_ = false;
+    if (hal_.backlight) hal_.backlight->SetBrightness(settings().brightness);
+}
+
+#if CONFIG_PET_MUSE
+namespace {
+namespace talk = muse::talk;
+constexpr uint32_t kTalkCancelMs = 500;       // a tap this soon after listening starts cancels
+constexpr uint32_t kTalkHintMs = 2500;        // "Muse isn't connected"
+constexpr uint32_t kTalkErrorMs = 3000;
+constexpr uint32_t kTalkReplyLingerMs = 4000; // the last caption page after the reply
+}  // namespace
+
+void PetController::StartTalk(uint32_t now) {
+    if (!MusePaired()) {  // never set up: a double tap is just two taps
+        ApplyStimulus(Stimulus::Tap, now);
+        return;
+    }
+    talk::StartResult r = talk::Start();
+    ESP_LOGI(TAG, "Muse talk: %s",
+             r == talk::StartResult::kStarted   ? "started"
+             : r == talk::StartResult::kBusy    ? "busy"
+             : r == talk::StartResult::kNotReady ? "not connected"
+                                                 : "no task");
+    if (r == talk::StartResult::kBusy) return;
+    {
+        std::lock_guard<std::mutex> g(state_mutex_);
+        mood_.OnStimulus(Stimulus::ButtonPoke, now);  // talking counts as company
+    }
+    DisplayLockGuard lock(hal_.display);
+    WakeScreen();
+    if (r != talk::StartResult::kStarted) {
+        talk_dismissed_ = false;
+        ui_.ShowTalkText("Muse isn't connected");
+        talk_bubble_until_ = now + kTalkHintMs;
+        hal_.display->eyes().React(Expression::Confused, 1500);
+    }
+}
+
+bool PetController::HandleTalkTap() {
+    if (!talk::Busy()) {
+        if (talk_bubble_until_) {  // a tap clears a lingering reply or error
+            DisplayLockGuard lock(hal_.display);
+            ui_.HideTalkText();
+            talk_bubble_until_ = 0;
+        }
+        return false;
+    }
+    switch (talk::GetState()) {
+        case talk::State::kListening:
+            if (talk::ListeningMs() < kTalkCancelMs) {
+                ESP_LOGI(TAG, "Muse talk: cancelled by a tap");
+                talk::Cancel();
+            } else {
+                talk::Stop();  // send what was said
+            }
+            return true;
+        case talk::State::kReplying: {  // hide the captions; the reply still goes to the log
+            talk_dismissed_ = true;
+            DisplayLockGuard lock(hal_.display);
+            ui_.HideTalkText();
+            return true;
+        }
+        default:
+            return true;  // sending / thinking: keep the face
+    }
+}
+
+bool PetController::TalkActive() const { return talk::Busy() || talk_bubble_until_ != 0; }
+
+// The turn's face, held while it runs (called with the display lock held).
+void PetController::TalkFace(uint32_t now) {
+    Expression e;
+    switch (static_cast<talk::State>(talk_state_)) {
+        case talk::State::kListening: e = Expression::Surprised; break;  // wide, attentive eyes
+        case talk::State::kSending:
+        case talk::State::kThinking: e = Expression::Thinking; break;
+        case talk::State::kReplying: e = Expression::Happy; break;
+        default: return;
+    }
+    hal_.display->eyes().React(e, 1500);
+    talk_face_at_ = now + 1000;
+}
+
+void PetController::ServiceTalk(uint32_t now) {
+    int req = talk_request_.exchange(0);
+    if (req == 1) StartTalk(now);
+    if (req == 2 && talk::Busy()) {
+        if (talk::GetState() == talk::State::kListening) talk::Stop();
+        else talk::Cancel();
+    }
+    uint32_t version;
+    talk::State st = talk::GetState(&version);
+    if (version != talk_version_) {
+        talk_version_ = version;
+        auto prev = static_cast<talk::State>(talk_state_);
+        talk_state_ = static_cast<int>(st);
+        DisplayLockGuard lock(hal_.display);
+        switch (st) {
+            case talk::State::kListening:
+                talk_dismissed_ = false;
+                talk_bubble_until_ = 0;
+                WakeScreen();
+                ui_.ShowTalkText(LV_SYMBOL_AUDIO "  Listening...");
+                break;
+            case talk::State::kSending:
+            case talk::State::kThinking:
+                if (!talk_dismissed_) ui_.ShowTalkText("Thinking...");
+                break;
+            case talk::State::kReplying:
+                if (!talk_dismissed_) ui_.ShowTalkText(talk::Text());
+                break;
+            case talk::State::kError:
+                ui_.ShowTalkText(talk::Text());
+                talk_bubble_until_ = now + kTalkErrorMs;
+                hal_.display->eyes().React(Expression::Confused, 2000);
+                break;
+            case talk::State::kIdle:
+                if (prev == talk::State::kReplying && !talk_dismissed_) {
+                    talk_bubble_until_ = now + kTalkReplyLingerMs;  // the last page stays a while
+                    hal_.display->eyes().React(Expression::Happy, 1200);
+                } else {
+                    ui_.HideTalkText();  // cancelled
+                    talk_bubble_until_ = 0;
+                }
+                break;
+        }
+        if (st != prev) TalkFace(now);
+    } else if (talk::Busy() && static_cast<int32_t>(now - talk_face_at_) >= 0) {
+        DisplayLockGuard lock(hal_.display);
+        TalkFace(now);
+    }
+    if (talk_bubble_until_ && static_cast<int32_t>(now - talk_bubble_until_) >= 0) {
+        talk_bubble_until_ = 0;
+        DisplayLockGuard lock(hal_.display);
+        ui_.HideTalkText();
+    }
+}
+#else
+void PetController::StartTalk(uint32_t now) { ApplyStimulus(Stimulus::Tap, now); }
+bool PetController::HandleTalkTap() { return false; }
+void PetController::ServiceTalk(uint32_t) { talk_request_ = 0; }
+void PetController::TalkFace(uint32_t) {}
+bool PetController::TalkActive() const { return false; }
+#endif
 
 // ------------------------------------------------------------------ touch (LVGL context)
 
@@ -775,6 +929,7 @@ void PetController::ServiceMuse() {
         PlaySoundNow(Sound::Sparkle);
     }
 #endif
+    ServiceTalk(NowMs());
 }
 
 void PetController::TaskEntry(void* arg) { static_cast<PetController*>(arg)->Task(); }
@@ -864,7 +1019,9 @@ void PetController::EverySecond(uint32_t now) {
     // A running timer or pomodoro keeps the pet awake and the screen bright.
     bool clock_running = ui_.CountdownActive();
     if (clock_running) asleep = false;
-    if (ui_.current() == Screen::Eyes && !clock_running) IdleQuirks(base, asleep, now);
+    bool talking = TalkActive();  // a Muse turn holds its own face and keeps the screen up
+    if (talking) asleep = false;
+    if (ui_.current() == Screen::Eyes && !clock_running && !talking) IdleQuirks(base, asleep, now);
     if (asleep && !dimmed_ && ui_.current() == Screen::Eyes) {
         dimmed_ = true;
         if (hal_.backlight) hal_.backlight->SetBrightness(kSleepBrightness);
@@ -1010,6 +1167,7 @@ void PetController::DebugEvent(const std::string& name) {
         {"swipeleft", MsgKind::Gesture, (uint8_t)TouchGesture::SwipeLeft},
         {"swiperight", MsgKind::Gesture, (uint8_t)TouchGesture::SwipeRight},
         {"hold", MsgKind::Gesture, (uint8_t)TouchGesture::Hold},
+        {"doubletap", MsgKind::Gesture, (uint8_t)TouchGesture::DoubleTap},
         {"shake", MsgKind::Motion, (uint8_t)MotionEvent::Shake},
         {"knock", MsgKind::Motion, (uint8_t)MotionEvent::Knock},
         {"pickup", MsgKind::Motion, (uint8_t)MotionEvent::PickedUp},

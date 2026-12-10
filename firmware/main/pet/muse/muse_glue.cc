@@ -83,12 +83,21 @@ void Deliver(ReplyEvent event, const char* text) {
 }  // namespace
 
 void StartChat() {
+    static std::mutex start_mutex;  // the pet task and the console may both start it
+    std::lock_guard<std::mutex> g(start_mutex);
     RefreshFromStore();
-    if (g_started.exchange(true)) {
+    if (g_started) {
         muse_hatch_config_changed();
         return;
     }
+    // Only a running session counts as started: before that its queues and turn state
+    // may not exist, and the voice calls would hit NULL handles.
     muse_hatch_start();
+    if (!muse_hatch_running()) {
+        ESP_LOGE(TAG, "chat session failed to start");
+        return;
+    }
+    g_started = true;
     ESP_LOGI(TAG, "chat session started (%s)", g_linked ? "paired" : "not paired");
 }
 
@@ -175,6 +184,11 @@ size_t VoiceRead(int16_t* pcm, size_t frames, int wait_ms) {
     return g_started ? muse_hatch_turn_read(pcm, frames, wait_ms) : 0;
 }
 
+bool VoiceCaption(size_t played, char* out, size_t cap) {
+    if (cap) out[0] = '\0';
+    return g_started && cap && muse_hatch_turn_caption(played, out, cap);
+}
+
 int Presence(uint32_t* version) {
     if (version) *version = g_presence_version.load();
     return g_presence.load();
@@ -231,11 +245,11 @@ extern "C" size_t muse_settings_hatch_token_len(void) { return 0; }
 // No TTS yet: replies are text.
 extern "C" bool muse_settings_speaker_on(void) { return false; }
 
-// The Voice PE's default page (DeskBot shows no paged captions yet).
+// The talk bubble's page (pet_ui ShowTalkText: Montserrat 28 in a ~300 px wide box).
 extern "C" void muse_state_page(const char* text, int* cols, int* lines) {
     (void)text;
-    *cols = 16;
-    *lines = 2;
+    *cols = kCaptionCols;
+    *lines = kCaptionLines;
 }
 
 // Muse's status, for the pet to poll (Presence()); the session task never touches LVGL.

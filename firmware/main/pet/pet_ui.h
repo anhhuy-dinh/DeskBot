@@ -46,6 +46,11 @@ public:
     void ShowPairPrompt(bool show, std::function<void(int64_t pressed_us)> on_confirm = nullptr,
                         std::function<void()> on_dismiss = nullptr);
     bool PairPromptShown() const { return pair_prompt_ != nullptr; }
+    // Talking to Muse: a small caption bubble low on the screen (lv_layer_top), over any
+    // screen; it takes no touches. Call with the display locked.
+    void ShowTalkText(const std::string& text);
+    void HideTalkText();
+    bool TalkTextShown() const;
     // A timer, stopwatch or pomodoro is running (keeps the screen awake).
     // Debug console: "timer <seconds>", "pomo <0..2>", "stop".
     void DebugClock(const std::string& cmd);
@@ -93,6 +98,9 @@ private:
     static PetUi* From(lv_event_t* e);
     static void GestureCb(lv_event_t* e);
     static void PairPromptCb(lv_event_t* e);
+
+    lv_obj_t* talk_bubble_ = nullptr;
+    lv_obj_t* talk_label_ = nullptr;
 
     lv_obj_t* pair_prompt_ = nullptr;
     std::function<void(int64_t)> pair_confirm_;

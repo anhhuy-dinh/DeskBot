@@ -809,6 +809,20 @@ bool AudioService::PlayPcm(std::vector<int16_t>&& pcm) {
     return true;
 }
 
+bool AudioService::ReadMicPcm(std::vector<int16_t>& mono, int samples) {
+    constexpr EventBits_t kXiaozhiInput = AS_EVENT_AUDIO_TESTING_RUNNING | AS_EVENT_WAKE_WORD_RUNNING |
+                                          AS_EVENT_AUDIO_PROCESSOR_RUNNING;
+    if (service_stopped_.load() || (xEventGroupGetBits(event_group_) & kXiaozhiInput)) return false;
+    if (!ReadAudioData(mono, 16000, samples)) return false;
+    const int channels = codec_->input_channels();
+    if (channels > 1) {  // channel 0 is the mic (the AFE's "M"), the rest the reference
+        size_t frames = mono.size() / channels;
+        for (size_t i = 0; i < frames; ++i) mono[i] = mono[i * channels];
+        mono.resize(frames);
+    }
+    return true;
+}
+
 bool AudioService::IsIdle() {
     std::lock_guard<std::mutex> lock(audio_queue_mutex_);
     return audio_encode_queue_.empty() && IsPlaybackDrainedLocked() && audio_testing_queue_.empty();

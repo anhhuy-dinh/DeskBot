@@ -72,6 +72,26 @@ TouchGesture TouchGestureTracker::Release(int x, int y, uint32_t now) {
     if (!pressed_) return TouchGesture::None;
     Move(x, y, now);
     pressed_ = false;
+    TouchGesture g = Classify(x, y, now);
+    if (g != TouchGesture::Tap) {
+        tap_pending_ = false;
+        return g;
+    }
+    // Measured from the first tap's release to this one's press (wrap-safe).
+    int32_t gap = static_cast<int32_t>(t0_ - tap_ms_);
+    if (tap_pending_ && gap >= 0 && static_cast<uint32_t>(gap) <= kDoubleTapMs &&
+        std::abs(x0_ - tap_x_) + std::abs(y0_ - tap_y_) <= kDoubleTapDist) {
+        tap_pending_ = false;  // a third tap starts over
+        return TouchGesture::DoubleTap;
+    }
+    tap_pending_ = true;
+    tap_x_ = x0_;
+    tap_y_ = y0_;
+    tap_ms_ = now;
+    return TouchGesture::Tap;
+}
+
+TouchGesture TouchGestureTracker::Classify(int x, int y, uint32_t now) {
     if (long_fired_) return TouchGesture::None;
     uint32_t dur = now - t0_;
     int dx = x - x0_, dy = y - y0_;

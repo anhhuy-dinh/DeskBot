@@ -12,6 +12,8 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * Modified for DeskBot: declares muse_hatch_running().
  */
 
 #pragma once
@@ -63,6 +65,8 @@ typedef struct {
 
 /* Starts the connection task; it connects once Wi-Fi is up. */
 void muse_hatch_start(void);
+/* DeskBot: true once muse_hatch_start() has started the task (false if it failed). */
+bool muse_hatch_running(void);
 
 /* The session task connects once Wi-Fi is up, and again whenever a turn needs it. */
 void muse_hatch_status(muse_hatch_status_t *out);

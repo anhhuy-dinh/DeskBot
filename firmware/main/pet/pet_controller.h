@@ -119,6 +119,8 @@ public:
     enum class MuseRequest : int { None = 0, Pair, Forget };
     void RequestMuse(MuseRequest r) { muse_request_ = static_cast<int>(r); }
     bool MusePaired() const;
+    // Talk to Muse (a double tap on the face, or `muse talk` / `muse talk stop`): any task.
+    void RequestTalk(bool start) { talk_request_ = start ? 1 : 2; }
 private:
     enum class MsgKind : uint8_t { Gesture, Stimulus, Motion, Expression, Screen, Button, Sound, WifiConfig };
     struct Msg {
@@ -173,6 +175,20 @@ private:
     std::atomic<bool> muse_paired_{false};
     void ServiceMuse();
     std::atomic<int> muse_request_{0};  // MuseRequest, done on the pet task
+    // Talking to Muse (pet task only, but talk_request_). The talk task (muse_talk) runs
+    // the turn; ServiceTalk mirrors its state on the face and the caption bubble.
+    std::atomic<int> talk_request_{0};  // 1 start, 2 stop
+    void StartTalk(uint32_t now);
+    bool HandleTalkTap();               // true when the tap belonged to the turn
+    void ServiceTalk(uint32_t now);
+    void TalkFace(uint32_t now);        // display lock held
+    bool TalkActive() const;            // a turn runs or its bubble is up
+    void WakeScreen();
+    uint32_t talk_version_ = 0;
+    int talk_state_ = 0;                // muse::talk::State last applied
+    uint32_t talk_bubble_until_ = 0;    // hide the bubble then (0: not timed)
+    uint32_t talk_face_at_ = 0;         // re-hold the turn's face then
+    bool talk_dismissed_ = false;       // a tap hid this turn's captions
     uint32_t next_ring_sound_ = 0;
     // Guards settings_ and mood_, which the pet, LVGL, httpd and console tasks all touch.
     // Never take the display lock while holding it.

@@ -1154,6 +1154,43 @@ void PetUi::ShowPairPrompt(bool show, std::function<void(int64_t)> on_confirm, s
     lv_obj_align(hint, LV_ALIGN_CENTER, 0, kPairDisc / 2 + 36);
 }
 
+void PetUi::ShowTalkText(const std::string& text) {
+    if (!talk_bubble_) {
+        // Bottom of the round screen: 320 px wide fits the circle down to ~45 px above the
+        // edge; it grows upwards with the text (a caption page is 3 lines of ~20 chars).
+        talk_bubble_ = lv_obj_create(lv_layer_top());
+        lv_obj_remove_style_all(talk_bubble_);
+        lv_obj_set_size(talk_bubble_, 320, LV_SIZE_CONTENT);
+        lv_obj_align(talk_bubble_, LV_ALIGN_BOTTOM_MID, 0, -52);
+        lv_obj_set_style_bg_color(talk_bubble_, lv_color_black(), 0);
+        lv_obj_set_style_bg_opa(talk_bubble_, LV_OPA_80, 0);
+        lv_obj_set_style_radius(talk_bubble_, 24, 0);
+        lv_obj_set_style_border_width(talk_bubble_, 2, 0);
+        lv_obj_set_style_border_opa(talk_bubble_, LV_OPA_70, 0);
+        lv_obj_set_style_pad_hor(talk_bubble_, 16, 0);
+        lv_obj_set_style_pad_ver(talk_bubble_, 10, 0);
+        lv_obj_remove_flag(talk_bubble_, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_remove_flag(talk_bubble_, LV_OBJ_FLAG_SCROLLABLE);
+        talk_label_ = lv_label_create(talk_bubble_);
+        lv_obj_set_width(talk_label_, lv_pct(100));
+        lv_label_set_long_mode(talk_label_, LV_LABEL_LONG_WRAP);
+        lv_obj_set_style_text_font(talk_label_, &lv_font_montserrat_28, 0);
+        lv_obj_set_style_text_color(talk_label_, lv_color_white(), 0);
+        lv_obj_set_style_text_align(talk_label_, LV_TEXT_ALIGN_CENTER, 0);
+    }
+    lv_obj_set_style_border_color(talk_bubble_, lv_color_hex(accent_), 0);
+    lv_label_set_text(talk_label_, text.c_str());
+    lv_obj_remove_flag(talk_bubble_, LV_OBJ_FLAG_HIDDEN);
+}
+
+void PetUi::HideTalkText() {
+    if (talk_bubble_) lv_obj_add_flag(talk_bubble_, LV_OBJ_FLAG_HIDDEN);
+}
+
+bool PetUi::TalkTextShown() const {
+    return talk_bubble_ && !lv_obj_has_flag(talk_bubble_, LV_OBJ_FLAG_HIDDEN);
+}
+
 void PetUi::PairPromptCb(lv_event_t* e) {
     auto* ui = static_cast<PetUi*>(lv_event_get_user_data(e));
     if (!ui->pair_prompt_) return;

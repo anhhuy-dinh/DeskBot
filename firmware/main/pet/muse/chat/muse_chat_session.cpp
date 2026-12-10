@@ -18,8 +18,12 @@
  * pending-reply state are allocated in PSRAM at start (DeskBot keeps .bss in
  * internal RAM); the session task runs on core 1 at priority 3 (core 0 at 5
  * starved DeskBot's main loop: its AXP2101 I2C read timed out and aborted); a
- * refused WebSocket upgrade logs the edge's Proxy-Status header. See
- * components/MUSE_NOTICE.md.
+ * refused WebSocket upgrade logs the edge's Proxy-Status header; the
+ * transcript is logged as its byte count only ("heard: N bytes"), never its
+ * words; muse_hatch_running() says whether muse_hatch_start() started the task; the
+ * task loop waits at least one tick (at DeskBot's 100 Hz tick a 2 ms wait was
+ * 0 ticks, so a voice turn spun the core and starved the mic task).
+ * See components/MUSE_NOTICE.md.
  */
 
 /*
@@ -1798,7 +1802,7 @@ static void post_chat(const char *text)
         turn_fail("DIDN'T CATCH THAT");
         return;
     }
-    ESP_LOGI(TAG, "heard: \"%s\"", text);
+    ESP_LOGI(TAG, "heard: %u bytes", (unsigned)strlen(text));   /* DeskBot: never the words */
     emit(MUSE_HATCH_EV_HEARD, text);
     send_chat(text, "text", true);
 }
@@ -3394,6 +3398,9 @@ static void hatch_task(void *arg)
                       : s_turn.phase != P_IDLE ? 2
                       : s_resting ? 500 : 20;
         TickType_t wait = wait_ms < 0 ? portMAX_DELAY : pdMS_TO_TICKS(wait_ms);
+        if (wait == 0) {
+            wait = 1;   /* DeskBot: at 100 Hz, 2 ms rounds to 0 ticks and the loop never sleeps */
+        }
         if (xQueueReceive(s_cmds, &cmd, wait) == pdTRUE) {
             handle(cmd);
             while (xQueueReceive(s_cmds, &cmd, 0) == pdTRUE) {
@@ -3493,6 +3500,14 @@ static void drain_out(void)
     }
 }
 
+/* DeskBot: set once the session task is running; until then nothing behind the API exists. */
+static std::atomic<bool> s_running{false};
+
+extern "C" bool muse_hatch_running(void)
+{
+    return s_running.load();
+}
+
 extern "C" void muse_hatch_start(void)
 {
     if (s_cmds) {
@@ -3570,7 +3585,9 @@ extern "C" void muse_hatch_start(void)
             heap_caps_free(s.line);
             s.line = nullptr;
         }
+        return;
     }
+    s_running = true;
 }
 
 extern "C" void muse_hatch_chat_connect(void)

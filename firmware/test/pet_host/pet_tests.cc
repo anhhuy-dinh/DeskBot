@@ -1,4 +1,5 @@
 // Minimal self-contained test runner (no external framework).
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <random>
@@ -13,6 +14,7 @@
 #include "themes.h"
 #include "tictactoe.h"
 #include "touch_gesture.h"
+#include "voice_endpoint.h"
 #include "ribbon.h"
 
 #include <cstring>
@@ -362,6 +364,170 @@ static void TestRibbon() {
     CHECK(sum > -1 && sum < 1);
 }
 
+// Two quick taps in the same spot: the first still reports Tap at once (no delay for
+// single taps), the second reports DoubleTap instead of Tap.
+static void TestDoubleTap() {
+    TouchGestureTracker t;
+    t.Press(200, 200, 1000);
+    CHECK(t.Release(202, 201, 1080) == TouchGesture::Tap);
+    t.Press(205, 198, 1300);
+    CHECK(t.Release(205, 199, 1370) == TouchGesture::DoubleTap);
+    // A third tap right after starts over: a plain Tap, not another DoubleTap.
+    t.Press(204, 200, 1500);
+    CHECK(t.Release(204, 200, 1560) == TouchGesture::Tap);
+
+    // Too slow between the taps: two single taps.
+    t.Press(200, 200, 5000);
+    CHECK(t.Release(200, 200, 5080) == TouchGesture::Tap);
+    t.Press(200, 200, 5500);
+    CHECK(t.Release(200, 200, 5560) == TouchGesture::Tap);
+
+    // Too far apart: two single taps.
+    t.Press(100, 200, 8000);
+    CHECK(t.Release(100, 200, 8060) == TouchGesture::Tap);
+    t.Press(220, 200, 8200);
+    CHECK(t.Release(220, 200, 8260) == TouchGesture::Tap);
+
+    // A swipe right after a tap is still a swipe, and resets the pairing.
+    t.Press(200, 233, 10000);
+    CHECK(t.Release(200, 233, 10060) == TouchGesture::Tap);
+    t.Press(380, 233, 10200);
+    t.Move(300, 233, 10260);
+    t.Move(150, 233, 10320);
+    CHECK(t.Release(90, 233, 10380) == TouchGesture::SwipeLeft);
+    t.Press(200, 233, 10500);
+    CHECK(t.Release(200, 233, 10560) == TouchGesture::Tap);
+
+    // A long press between taps doesn't pair them.
+    t.Press(233, 233, 20000);
+    CHECK(t.Release(233, 233, 20050) == TouchGesture::Tap);
+    t.Press(233, 233, 20200);
+    CHECK(t.Poll(20950) == TouchGesture::LongPress);
+    CHECK(t.Release(233, 233, 21000) == TouchGesture::None);
+    t.Press(233, 233, 21100);
+    CHECK(t.Release(233, 233, 21160) == TouchGesture::Tap);
+}
+
+// Synthetic 16 kHz audio for the endpoint tests: Gaussian noise of a given RMS, and a
+// "voice" (a 180 Hz tone plus the noise).
+struct Mic {
+    std::mt19937 rng{7};
+    double phase = 0;
+    void Noise(int16_t* out, int n, float rms) {
+        std::normal_distribution<float> d(0.0f, rms);
+        for (int i = 0; i < n; ++i) out[i] = static_cast<int16_t>(std::fmax(-32767.f, std::fmin(32767.f, d(rng))));
+    }
+    void Voice(int16_t* out, int n, float amp, float noise_rms) {
+        Noise(out, n, noise_rms);
+        for (int i = 0; i < n; ++i) {
+            phase += 2 * 3.14159265358979 * 180.0 / 16000.0;
+            out[i] = static_cast<int16_t>(std::fmax(-32767.0, std::fmin(32767.0, out[i] + amp * std::sin(phase))));
+        }
+    }
+};
+
+// Feeds 20 ms frames of noise (amp 0) or voice for `ms`; returns the first non-Continue
+// result and the time (ms since the start of the endpoint) it came at.
+static VoiceEndpointResult Run(VoiceEndpoint& ep, Mic& mic, uint32_t ms, float amp, float noise,
+                               uint32_t& at_ms) {
+    int16_t frame[320];
+    for (uint32_t t = 0; t < ms; t += 20) {
+        if (amp > 0) mic.Voice(frame, 320, amp, noise);
+        else mic.Noise(frame, 320, noise);
+        VoiceEndpointResult r = ep.Feed(frame, 320);
+        if (r != VoiceEndpointResult::Continue) {
+            at_ms = ep.elapsed_ms();
+            return r;
+        }
+    }
+    return VoiceEndpointResult::Continue;
+}
+
+static void TestVoiceEndpoint() {
+    uint32_t at = 0;
+    {  // 1 s of room noise, 2 s of speech, then quiet: ends 1.2 s after the speech.
+        VoiceEndpoint ep;
+        Mic mic;
+        CHECK(Run(ep, mic, 1000, 0, 150, at) == VoiceEndpointResult::Continue);
+        CHECK(!ep.speech_started());
+        CHECK(Run(ep, mic, 2000, 5000, 150, at) == VoiceEndpointResult::Continue);
+        CHECK(ep.speech_started());
+        CHECK(Run(ep, mic, 3000, 0, 150, at) == VoiceEndpointResult::SpeechEnded);
+        CHECK(at >= 4180 && at <= 4240);
+        // The result latches.
+        int16_t frame[320] = {};
+        CHECK(ep.Feed(frame, 320) == VoiceEndpointResult::SpeechEnded);
+    }
+    {  // Pauses shorter than 1.2 s between words don't end the turn.
+        VoiceEndpoint ep;
+        Mic mic;
+        Run(ep, mic, 500, 0, 150, at);
+        for (int k = 0; k < 4; ++k) {
+            CHECK(Run(ep, mic, 600, 4000, 150, at) == VoiceEndpointResult::Continue);
+            CHECK(Run(ep, mic, 900, 0, 150, at) == VoiceEndpointResult::Continue);
+        }
+        CHECK(Run(ep, mic, 2000, 0, 150, at) == VoiceEndpointResult::SpeechEnded);
+    }
+    {  // Talking on and on: cut at the 20 s cap.
+        VoiceEndpoint ep;
+        Mic mic;
+        VoiceEndpointResult r = VoiceEndpointResult::Continue;
+        while (r == VoiceEndpointResult::Continue && ep.elapsed_ms() < 30000) {
+            r = Run(ep, mic, 400, 5000, 150, at);
+            if (r == VoiceEndpointResult::Continue) r = Run(ep, mic, 120, 0, 150, at);
+        }
+        CHECK(r == VoiceEndpointResult::MaxLength);
+        CHECK(at == 20000);
+    }
+    {  // Nobody speaks: give up after no_speech_ms. A click (40 ms) isn't speech.
+        VoiceEndpointConfig cfg;
+        cfg.no_speech_ms = 5000;
+        VoiceEndpoint ep(cfg);
+        Mic mic;
+        Run(ep, mic, 2000, 0, 150, at);
+        CHECK(Run(ep, mic, 40, 8000, 150, at) == VoiceEndpointResult::Continue);
+        CHECK(Run(ep, mic, 6000, 0, 150, at) == VoiceEndpointResult::NoSpeech);
+        CHECK(at == 5000);
+        CHECK(!ep.speech_started());
+    }
+    {  // Speech that starts late, but before the give-up, still counts.
+        VoiceEndpointConfig cfg;
+        cfg.no_speech_ms = 5000;
+        VoiceEndpoint ep(cfg);
+        Mic mic;
+        Run(ep, mic, 4000, 0, 150, at);
+        CHECK(Run(ep, mic, 1500, 5000, 150, at) == VoiceEndpointResult::Continue);
+        CHECK(Run(ep, mic, 2000, 0, 150, at) == VoiceEndpointResult::SpeechEnded);
+    }
+    {  // The noise floor follows the room: down at once, up within seconds.
+        VoiceEndpointConfig cfg;
+        cfg.no_speech_ms = 60000;
+        cfg.max_ms = 60000;
+        cfg.silence_end_ms = 60000;  // the step up reads as speech for a while; keep going
+        VoiceEndpoint ep(cfg);
+        Mic mic;
+        Run(ep, mic, 2000, 0, 150, at);
+        CHECK(ep.noise_floor() > 90 && ep.noise_floor() < 170);
+        Run(ep, mic, 10000, 0, 1200, at);
+        CHECK(ep.noise_floor() > 800 && ep.noise_floor() < 1300);
+        Run(ep, mic, 100, 0, 150, at);
+        CHECK(ep.noise_floor() < 170);
+    }
+    {  // A steady loud room (fan, traffic) from the start isn't speech.
+        VoiceEndpointConfig cfg;
+        cfg.no_speech_ms = 5000;
+        VoiceEndpoint ep(cfg);
+        Mic mic;
+        CHECK(Run(ep, mic, 6000, 0, 1200, at) == VoiceEndpointResult::NoSpeech);
+        // ...and a voice over it is.
+        VoiceEndpoint ep2(cfg);
+        Run(ep2, mic, 1000, 0, 1200, at);
+        CHECK(Run(ep2, mic, 1500, 9000, 1200, at) == VoiceEndpointResult::Continue);
+        CHECK(ep2.speech_started());
+        CHECK(Run(ep2, mic, 2000, 0, 1200, at) == VoiceEndpointResult::SpeechEnded);
+    }
+}
+
 int main() {
     TestRibbon();
     TestMusePairingVectors();
@@ -373,6 +539,8 @@ int main() {
     TestTicTacToeUnbeatable();
     TestExpressionNames();
     TestTouchGestures();
+    TestDoubleTap();
+    TestVoiceEndpoint();
     TestMotionDetector();
     TestMood();
     if (g_failures) {

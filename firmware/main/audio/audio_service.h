@@ -148,6 +148,11 @@ public:
     // DeskBot hook: plays mono PCM that is already at the codec output sample rate (procedural
     // sound effects). Blocks while the playback queue is full; returns false if stopped.
     bool PlayPcm(std::vector<int16_t>&& pcm);
+    // DeskBot hook: reads `samples` of 16 kHz mono mic audio (the mic channel, before the
+    // AFE) on the calling task, for the pet's Muse voice notes. Returns false while
+    // xiaozhi's own input path (wake word, voice processing, audio testing) is running, or
+    // on a read error. The codec input powers down again 15 s after the last read.
+    bool ReadMicPcm(std::vector<int16_t>& mono, int samples);
     bool ReadAudioData(std::vector<int16_t>& data, int sample_rate, int samples);
     void ResetDecoder();
     void SetModelsList(srmodel_list_t* models_list);

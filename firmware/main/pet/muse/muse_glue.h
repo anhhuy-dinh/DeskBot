@@ -61,6 +61,11 @@ VoiceEv VoiceEvent(char* text, size_t cap);
 // The reply's "speech" (silence pacing the captions: no TTS yet). The voice task must
 // drain it while a voice reply runs, or the turn never finishes.
 size_t VoiceRead(int16_t* pcm, size_t frames, int wait_ms);
+// The page of reply text shown after `played` frames of VoiceRead (kCaptionCols x
+// kCaptionLines, consecutive pages overlap by a line); false before there is any.
+bool VoiceCaption(size_t played, char* out, size_t cap);
+constexpr int kCaptionCols = 20;
+constexpr int kCaptionLines = 3;
 
 // ---- Muse's own status (agent.status), for the pet to poll ----
 // muse_presence_t (chat/muse_state.h): 0 unknown, 1 idle, 2 busy, 3 approval,
