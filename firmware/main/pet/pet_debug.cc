@@ -5,6 +5,7 @@
 //   theme <name>       -> switch theme
 //   screen <name>      -> open a UI screen (eyes, menu, dice, coin, ttt, clock)
 //   status             -> print mood/sensor status JSON
+//   muse token <t>     -> store the Muse SDK token (never echoed); muse status / muse forget-token
 #include "pet_debug.h"
 
 #include <driver/usb_serial_jtag.h>
@@ -25,6 +26,9 @@
 
 #include "pet_controller.h"
 #include "pet_display.h"
+#if CONFIG_PET_MUSE
+#include "muse/muse_store.h"
+#endif
 
 #define TAG "PetDebug"
 
@@ -85,6 +89,25 @@ void PrintScan() {
         wm.StartStation();
     }
 }
+
+#if CONFIG_PET_MUSE
+// "muse token <t>" | "muse status" | "muse forget-token". The token is never printed.
+void HandleMuse(const std::string& a) {
+    size_t sp = a.find(' ');
+    std::string sub = a.substr(0, sp);
+    std::string rest = sp == std::string::npos ? "" : a.substr(sp + 1);
+    if (sub == "token") {
+        bool ok = muse::SetSdkToken(rest);
+        printf("MUSE token %s (%s)\n", ok ? "ok" : "rejected", muse::Fingerprint(ok ? rest : "").c_str());
+    } else if (sub == "forget-token") {
+        printf("MUSE token %s\n", muse::ClearSdkToken() ? "cleared" : "clear failed");
+    } else if (sub == "status") {
+        printf("MUSE token: %s\n", muse::Fingerprint(muse::SdkToken()).c_str());
+    } else {
+        printf("usage: muse token <mgst_...> | muse status | muse forget-token\n");
+    }
+}
+#endif
 
 void Handle(char* line) {
     char* arg = strchr(line, ' ');
@@ -152,6 +175,10 @@ void Handle(char* line) {
             vTaskDelay(pdMS_TO_TICKS(300));
             esp_restart();
         }
+#if CONFIG_PET_MUSE
+    } else if (strcmp(line, "muse") == 0) {
+        HandleMuse(a);
+#endif
     } else if (line[0]) {
         printf("unknown command: %s\n", line);
     }
@@ -159,7 +186,7 @@ void Handle(char* line) {
 }
 
 void ConsoleTask(void*) {
-    char line[128];
+    char line[256];
     size_t len = 0;
     while (true) {
         int c = fgetc(stdin);

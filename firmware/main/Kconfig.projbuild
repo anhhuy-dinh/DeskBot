@@ -740,6 +740,15 @@ config PET_ONLY_MODE
         Skip xiaozhi server activation and conversations. The device works as an
         offline desk pet; Wi-Fi is only used for the phone settings page.
 
+config PET_MUSE
+    bool "DeskBot: Muse voice assistant (Meta Muse gadget pairing and chat)"
+    depends on BOARD_TYPE_DESKBOT_AMOLED_1_75 && BT_NIMBLE_ENABLED
+    default y
+    help
+        Pair with the Muse app over Bluetooth and talk to Muse over Wi-Fi.
+        Replies are spoken on the device. Needs a Muse SDK token, set at run
+        time with the console command `muse token`; it is never built in.
+
 menu "Ethernet Configuration"
     depends on XIAOZHI_NETWORK_ETHERNET
 

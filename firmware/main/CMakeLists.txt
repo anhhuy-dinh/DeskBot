@@ -1024,6 +1024,15 @@ if(CONFIG_BOARD_TYPE_DESKBOT_AMOLED_1_75)
     list(APPEND SOURCES ${PET_SOURCES})
     list(APPEND INCLUDE_DIRS ${CMAKE_CURRENT_SOURCE_DIR}/pet ${CMAKE_CURRENT_SOURCE_DIR}/pet/core)
     set(PET_PRIV_REQUIRES esp_http_server esp_driver_sdmmc sdmmc espressif__mdns)
+    # Muse voice assistant port (components/noise_core etc. are vendored from Meta's
+    # muse-gadget-sdk, Apache-2.0; see components/MUSE_NOTICE.md)
+    if(CONFIG_PET_MUSE)
+        file(GLOB PET_MUSE_SOURCES
+            ${CMAKE_CURRENT_SOURCE_DIR}/pet/muse/*.cc
+            ${CMAKE_CURRENT_SOURCE_DIR}/pet/muse/*.c
+        )
+        list(APPEND SOURCES ${PET_MUSE_SOURCES})
+    endif()
 endif()
 
 # Select one audio engine for each chip family
@@ -1260,6 +1269,11 @@ idf_component_register(SRCS ${SOURCES}
                         xiaozhi-fonts
                         ${MAIN_PRIV_REQUIRES_EXTRA}
                         ${PET_PRIV_REQUIRES}
+                        # Muse port (CONFIG_PET_MUSE). Listed unconditionally: requirements
+                        # are resolved before Kconfig values exist. Unused code is not linked.
+                        noise_core
+                        network_proxy
+                        secure_random
                     )
 
 # Keep project-owned C++ on GNU C++23. ESP-IDF 6 may default to a newer

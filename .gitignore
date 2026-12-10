@@ -30,3 +30,7 @@ GEMINI.md
 
 # Logs and local scratch
 boot.log
+
+# local secrets
+.env
+.env.*
