@@ -15,7 +15,8 @@
  *
  * Modified for DeskBot: community pairing only; dropped the eFuse and ESP ECDSA
  * driver includes (the attested-signer code stays compiled out) and took the
- * Kconfig defaults from muse_compat.h.
+ * Kconfig defaults from muse_compat.h. The confirmed and provisioning deadlines
+ * are 10 min, not 120 s.
  */
 
 #include "link_pairing.h"
@@ -76,8 +77,10 @@ static void *lp_calloc(size_t n) {
 }
 
 #define PAIRING_RECORD_LABEL "hatch-link ble setup v1"
-#define PAIRING_TIMEOUT_US (120LL * 1000000LL)
-#define PAIRING_PROVISIONING_TIMEOUT_US (120LL * 1000000LL)
+// DeskBot: 10 min (reference: 120 s) after the confirm and between Wi-Fi tries, so
+// typing a long Wi-Fi password in the app doesn't end the session.
+#define PAIRING_TIMEOUT_US (600LL * 1000000LL)
+#define PAIRING_PROVISIONING_TIMEOUT_US (600LL * 1000000LL)
 #define PAIRING_CLIENT_FINISHED_TIMEOUT_US (60LL * 1000000LL)
 #define PAIRING_CONFIRM_TIMEOUT_US (PAIRING_CONFIRM_TIMEOUT_SECONDS * 1000000LL)
 // What app.c sends when a setup runs out of time (link_pairing_encrypt_status()

@@ -59,7 +59,9 @@ namespace {
 constexpr int kWifiConnectTimeoutMs = 60000;  // app.c WIFI_CONNECT_TIMEOUT_MS
 constexpr int kMaxScanResults = 25;           // app.c MAX_SCAN_RESULTS
 constexpr uint32_t kConfirmWindowMs = 60 * 1000;          // PAIRING_CONFIRM_WINDOW_MS
-constexpr uint32_t kConfirmedIdleTimeoutMs = 120 * 1000;  // PAIRING_CONFIRMED_IDLE_TIMEOUT_MS
+// PAIRING_CONFIRMED_IDLE_TIMEOUT_MS is 120 s; 10 min leaves time to type a Wi-Fi
+// password in the app (link_pairing.c's deadlines match).
+constexpr uint32_t kConfirmedIdleTimeoutMs = 600 * 1000;
 constexpr uint32_t kTaskStack = 4096;
 
 // ---- Identity (identity.c) ----------------------------------------------------------

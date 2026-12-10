@@ -27,7 +27,7 @@ From the same commit. Each keeps its Apache-2.0 header; a changed file says
 
 | File | From | Changes |
 | --- | --- | --- |
-| `link_pairing.{c,h}` | `esp32/main/` | Dropped the `esp_efuse.h` and ESP ECDSA PSA driver includes (community pairing only; the eFuse signer stays compiled out); includes `muse_compat.h` for the `CONFIG_HOMEHUB_PAIRING_AUTH_EPOCH` Kconfig default. Crypto, transcript, records and state machine unchanged. Header unchanged. |
+| `link_pairing.{c,h}` | `esp32/main/` | Dropped the `esp_efuse.h` and ESP ECDSA PSA driver includes (community pairing only; the eFuse signer stays compiled out); includes `muse_compat.h` for the `CONFIG_HOMEHUB_PAIRING_AUTH_EPOCH` Kconfig default. The confirmed (`PAIRING_TIMEOUT_US`) and provisioning (`PAIRING_PROVISIONING_TIMEOUT_US`) deadlines are 10 min instead of 120 s, so a slow Wi-Fi password entry in the app doesn't end the setup (`muse_provision.cc`'s confirmed-idle timer matches). Crypto, transcript, records and state machine otherwise unchanged. Header unchanged. |
 | `pairing_transcript.{c,h}` | `esp32/main/` | None. |
 | `pairing_signer_policy.{c,h}` | `esp32/main/` | None. |
 | `token_fp.{c,h}` | `esp32/main/` | None. |

@@ -403,7 +403,19 @@ bool Join(const char* ssid, const char* password, wifi_known_auth_t auth, int ti
     if (!g_join.events) g_join.events = xEventGroupCreate();
     if (!g_join.events) return false;
 
+    // The netif starts on WIFI_EVENT_STA_START, which PauseStationLocked()'s start has
+    // already sent: restart the radio around its creation (as xiaozhi's WifiStation
+    // creates it before esp_wifi_start()). A netif that never started has no lwIP input,
+    // and the first received frame jumps to NULL.
+    esp_wifi_stop();
     esp_netif_t* netif = esp_netif_create_default_wifi_sta();
+    esp_err_t start_err = esp_wifi_start();
+    if (start_err != ESP_OK) {
+        ESP_LOGW(TAG, "esp_wifi_start: %s", esp_err_to_name(start_err));
+        if (netif) esp_netif_destroy_default_wifi(netif);
+        *reason = "timeout";
+        return false;
+    }
     esp_event_handler_instance_t wifi_handler = nullptr;
     esp_event_handler_instance_t ip_handler = nullptr;
     esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, &OnJoinEvent, nullptr, &wifi_handler);
