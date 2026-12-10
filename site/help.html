@@ -15,61 +15,26 @@
 <header class="site-header">
   <div class="wrap">
     <a class="brand" href="index.html"><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><circle cx="20" cy="20" r="18.5" fill="#05070d" stroke="#2b3656" stroke-width="2"/><rect x="9.5" y="12.5" width="8.5" height="13" rx="4" fill="#2ec4ff"/><rect x="22" y="12.5" width="8.5" height="13" rx="4" fill="#2ec4ff"/></svg><span>DeskBot</span></a>
-    <nav class="site-nav" aria-label="Main"><ul><li><a href="index.html">Home</a></li><li><a href="install.html">Install</a></li><li><a href="setup.html">Setup</a></li><li><a href="use.html">Using DeskBot</a></li><li><a href="help.html" aria-current="page">Help</a></li></ul></nav>
+    <nav class="site-nav" aria-label="Main"><ul><li><a href="index.html">Home</a></li><li><a href="install.html">Flash</a></li><li><a href="setup.html">Setup</a></li><li><a href="use.html">Use</a></li><li><a href="help.html" aria-current="page">Help</a></li></ul></nav>
   </div>
 </header>
-<main id="main" class="wrap">
-
+<main id="main" class="wrap narrow">
 <h1>Help</h1>
-<p class="lead">Fixes for the most common problems. The <a href="setup.html#check">Check</a> button on the setup page shows what DeskBot knows about Wi-Fi, Muse and its voice.</p>
-
-<h2 id="no-port">The board isn't found</h2>
-<p>Use a USB-C cable that carries data, plug straight into the computer and close other tabs or programs that use the board. More tips on the <a href="install.html#no-port">install page</a>.</p>
-
-<h2 id="boot-loop">It keeps restarting</h2>
-<p>Unplug USB, switch off the battery (or unplug it), wait 10 seconds and switch it back on. Reinstalling doesn't help here: a chip is stuck and only a full power-off frees it.</p>
-
-<h2 id="wifi">It doesn't join my Wi-Fi</h2>
-<ul>
-  <li>DeskBot only sees <strong>2.4&nbsp;GHz</strong> networks. Many routers have both; pick the 2.4&nbsp;GHz one.</li>
-  <li>The Wi-Fi name is case-sensitive: &ldquo;Home&rdquo; and &ldquo;home&rdquo; are different.</li>
-  <li>Send the name and password again on the <a href="setup.html#wifi">setup page</a>.</li>
-</ul>
-
-<h2 id="muse">&ldquo;Muse isn't connected&rdquo;</h2>
-<ul>
-  <li>DeskBot needs Wi-Fi and pairing. Click <a href="setup.html#check">Check</a> on the setup page to see which is missing.</li>
-  <li>Not paired yet? Follow <a href="pair.html">step 4</a>.</li>
-  <li>Just switched on? Wait a few seconds for it to connect, then try again.</li>
-</ul>
-
-<h2 id="voice">Replies show as text instead of a voice</h2>
-<ul>
-  <li>No Gemini key yet: follow <a href="gemini-key.html">step 5</a>.</li>
-  <li>The free limit is used up (about 3 spoken replies a minute, and a small daily amount). Replies are spoken again once it resets.</li>
-  <li>Google rejected the key: make a new one in AI Studio and save it again. <a href="setup.html#check">Check</a> tells you if this happened.</li>
-</ul>
-
-<h2 id="silent">I didn't hear anything</h2>
-<ul>
-  <li>Turn up the <strong>Volume</strong> in the settings (hold the face for 5 seconds). Spoken replies play even when the sound effects are off.</li>
-  <li>A tap while DeskBot speaks stops the voice. Try again without touching the screen.</li>
-  <li>If the reply shows as text, see <a href="#voice">the section above</a>.</li>
-</ul>
-
-<h2 id="give-away">Lost the board, or giving it away</h2>
-<ul>
-  <li>Delete your Muse token at <a href="https://gadgets.muse.ai">gadgets.muse.ai</a> and your Gemini key in <a href="https://aistudio.google.com">AI Studio</a>. DeskBot stores them without encryption.</li>
-  <li>To wipe the board before giving it away, <a href="install.html">install</a> again and choose <strong>Erase</strong>.</li>
-</ul>
-
-<h2 id="more">Still stuck?</h2>
-<p>Open an issue on <a href="https://github.com/anhhuy-dinh/DeskBot/issues">GitHub</a>. Please never paste your token, key or Wi-Fi password there.</p>
+<div class="faq">
+<details id="no-port"><summary>Board not found?</summary><p>Use a data cable, plug straight in, close other tabs. <a href="install.html#no-port">More</a></p></details>
+<details id="boot-loop"><summary>Keeps restarting?</summary><p>Unplug USB, switch the battery off, wait 10&nbsp;s, switch on. Flashing again won't help.</p></details>
+<details id="wifi"><summary>Won't join Wi-Fi?</summary><p>Use a 2.4&nbsp;GHz network; names are case-sensitive. <a href="setup.html#wifi">Send it again</a></p></details>
+<details id="muse"><summary>&ldquo;Muse isn't connected&rdquo;?</summary><p>It needs Wi-Fi and pairing. <a href="setup.html#check">Check</a> shows which is missing. Just switched on? Wait a few seconds.</p></details>
+<details id="voice"><summary>Replies show as text?</summary><p>No <a href="gemini-key.html">voice key</a> yet, the free limit is used up for now, or the key was rejected (make a new one).</p></details>
+<details id="silent"><summary>Heard nothing?</summary><p>Raise <strong>Volume</strong> in settings (hold the face 5&nbsp;s). A tap stops the voice.</p></details>
+<details id="give-away"><summary>Lost it, or giving it away?</summary><p>Delete your token at <a href="https://gadgets.muse.ai">gadgets.muse.ai</a> and key in <a href="https://aistudio.google.com">AI Studio</a>. Flash with <strong>Erase</strong> to wipe it.</p></details>
+<details id="more"><summary>Still stuck?</summary><p>Open an issue on <a href="https://github.com/anhhuy-dinh/DeskBot/issues">GitHub</a>. Never paste keys or passwords.</p></details>
+</div>
 </main>
 <footer class="site-footer">
   <div class="wrap">
-    <p>DeskBot is a free, open-source hobby project (MIT license). Source code: <a href="https://github.com/anhhuy-dinh/DeskBot">github.com/anhhuy-dinh/DeskBot</a>.</p>
-    <p>Not affiliated with Waveshare, Espressif, Meta or Google. Flashing uses <a href="https://github.com/esphome/esp-web-tools">ESP Web Tools</a> (Apache-2.0).</p>
+    <p>Free and open source (MIT) &middot; <a href="https://github.com/anhhuy-dinh/DeskBot">GitHub</a></p>
+    <p>Not affiliated with Waveshare, Espressif, Meta or Google.</p>
   </div>
 </footer>
 </body>

@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<title>Step 6: using DeskBot</title>
-<meta name="description" content="Everyday use of DeskBot: talking to Muse, gestures, clocks, games, naps and the phone page.">
+<title>Step 6: talk and play</title>
+<meta name="description" content="Everyday DeskBot: talking to Muse, gestures, faces, naps and the phone page.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -15,66 +15,45 @@
 <header class="site-header">
   <div class="wrap">
     <a class="brand" href="index.html"><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><circle cx="20" cy="20" r="18.5" fill="#05070d" stroke="#2b3656" stroke-width="2"/><rect x="9.5" y="12.5" width="8.5" height="13" rx="4" fill="#2ec4ff"/><rect x="22" y="12.5" width="8.5" height="13" rx="4" fill="#2ec4ff"/></svg><span>DeskBot</span></a>
-    <nav class="site-nav" aria-label="Main"><ul><li><a href="index.html">Home</a></li><li><a href="install.html">Install</a></li><li><a href="setup.html">Setup</a></li><li><a href="use.html" aria-current="page">Using DeskBot</a></li><li><a href="help.html">Help</a></li></ul></nav>
+    <nav class="site-nav" aria-label="Main"><ul><li><a href="index.html">Home</a></li><li><a href="install.html">Flash</a></li><li><a href="setup.html">Setup</a></li><li><a href="use.html" aria-current="page">Use</a></li><li><a href="help.html">Help</a></li></ul></nav>
   </div>
 </header>
-<main id="main" class="wrap">
-<nav aria-label="Setup steps"><ol class="stepper"><li><a href="install.html">1. Flash</a></li><li><a href="setup.html#wifi">2. Wi-Fi</a></li><li><a href="muse-token.html">3. Muse token</a></li><li><a href="pair.html">4. Pair</a></li><li><a href="gemini-key.html">5. Voice key</a></li><li><span aria-current="step">6. Use it</span></li></ol></nav>
-<h1>Step 6: using DeskBot</h1>
+<main id="main" class="wrap narrow">
+<nav aria-label="Steps"><ol class="stepper"><li class="done"><a href="install.html">Flash</a></li><li class="done"><a href="setup.html#wifi">Wi-Fi</a></li><li class="done"><a href="muse-token.html">Token</a></li><li class="done"><a href="pair.html">Pair</a></li><li class="done"><a href="gemini-key.html">Voice</a></li><li class="now"><a href="use.html" aria-current="step">Talk</a></li></ol></nav>
 
-<h2 id="talk">Talk to Muse</h2>
-<img class="shot" src="img/face-starstruck.jpg" alt="DeskBot with star eyes">
-<ol>
-  <li><strong>Double-tap the eyes.</strong> The eyes go wide and a bubble says &ldquo;Listening...&rdquo;.</li>
-  <li><strong>Speak.</strong> When you stop talking for about a second, your message goes to Muse. You can also tap once to send it early. A tap in the first half-second cancels instead.</li>
-  <li>While Muse thinks, the bubble says &ldquo;Thinking...&rdquo;.</li>
-  <li>DeskBot says the reply out loud (with a <a href="gemini-key.html">Gemini key</a>), or shows it as text a few lines at a time.</li>
-  <li><strong>Tap while it speaks</strong> to stop it.</li>
-</ol>
-<p class="muted">The microphone only listens while the &ldquo;Listening...&rdquo; bubble shows. If the bubble says &ldquo;Muse isn't connected&rdquo;, see <a href="help.html#muse">Help</a>.</p>
-
-<h2 id="touch">Touch and motion</h2>
-<table>
-  <thead><tr><th scope="col">Do this</th><th scope="col">DeskBot</th></tr></thead>
-  <tbody>
-    <tr><td>Tap</td><td>A random reaction: giggle, wink, surprised boing</td></tr>
-    <tr><td>Stroke back and forth</td><td>Happy or shy, then heart eyes</td></tr>
-    <tr><td>Hold for 5 seconds</td><td>Opens the settings (a ring fills while you hold)</td></tr>
-    <tr><td>Swipe left</td><td>Next function: clock, alarm, timer, pomodoro, dice, coin flip, tic-tac-toe</td></tr>
-    <tr><td>Swipe right</td><td>Next colour theme</td></tr>
-    <tr><td>Shake, knock, pick up, drop, turn upside down</td><td>Dizzy, surprised, startled, knocked out, scared</td></tr>
-    <tr><td>BOOT button</td><td>Short press: back to the face. Long press: Wi-Fi setup hotspot</td></tr>
-  </tbody>
-</table>
-
-<h2 id="settings">Settings</h2>
-<img class="shot" src="img/app-settings.jpg" alt="DeskBot's settings menu">
-<p>Hold the face for 5 seconds. You can change the theme, brightness, volume, sounds, rotation, the mouth, when it falls asleep and wakes from a nap, set the time and the alarm, start Wi-Fi setup and pair with Muse.</p>
-
-<h2 id="clocks">Clocks and games</h2>
-<p>Swipe left from the face. The alarm rings every day at the time you choose (Stop, or Snooze for 5 minutes). The timer counts down, or works as a stopwatch if you start it with no time set. Pomodoro alternates focus and break times. Dice, coin flip and tic-tac-toe are there for fun (it never loses at tic-tac-toe).</p>
-
-<h2 id="naps">Naps and night hours</h2>
-<ul>
-  <li>Left alone, DeskBot gets bored, yawns and falls asleep (3 minutes by default). The screen dims.</li>
-  <li>After a nap (5 minutes by default) it wakes up by itself, quietly.</li>
-  <li>At night (22:00 to 07:00 by default) it keeps sleeping until you touch it.</li>
-  <li>Change these times in the settings or on the phone page.</li>
+<h1>Talk and play</h1>
+<h2 id="talk">Touch</h2>
+<ul class="tiles">
+  <li><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path class="ln" d="M26 62V34a6 6 0 0 1 12 0v28"/><path class="ac" d="M21 24a12 12 0 0 1 22 0M14 18a21 21 0 0 1 36 0"/></svg><strong>Double-tap</strong>Talk to Muse</li>
+  <li><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path class="ln" d="M26 62V34a6 6 0 0 1 12 0v28"/><path class="ac" d="M21 24a12 12 0 0 1 22 0"/></svg><strong>Tap</strong>Send early, or stop</li>
+  <li><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path class="ln" d="M30 62V38a6 6 0 0 1 12 0v24"/><path class="ac" d="M56 18H10M19 9l-9 9 9 9"/></svg><strong>Swipe left</strong>Clocks and games</li>
+  <li><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path class="ln" d="M22 62V38a6 6 0 0 1 12 0v24"/><path class="ac" d="M8 18h46M45 9l9 9-9 9"/></svg><strong>Swipe right</strong>Colours</li>
+  <li><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path class="ln" d="M26 62V34a6 6 0 0 1 12 0v28"/><circle class="ac" cx="32" cy="32" r="16" stroke-dasharray="72 29" transform="rotate(-90 32 32)"/></svg><strong>Hold 5&nbsp;s</strong>Settings</li>
 </ul>
 
-<h2 id="phone">Phone page</h2>
-<p>With your phone on the same Wi-Fi as DeskBot, open <strong>http://deskbot.local</strong>. You can see its mood and battery, change settings and night hours, preview the screen and set the clock. Some Android phones need DeskBot's IP address instead (your router lists it).</p>
-<p class="muted">The phone page has no password: anyone on your Wi-Fi can open it.</p>
+<div class="callout"><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect class="ln" x="24" y="6" width="16" height="30" rx="8"/><path class="ln" d="M16 28q0 16 16 16t16-16M32 44v10M24 56h16"/></svg><p>The mic listens only while &ldquo;Listening...&rdquo; shows.</p></div>
 
-<h2 id="themes">Your own colours</h2>
-<p>Put theme files on a microSD card. See the <a href="https://github.com/anhhuy-dinh/DeskBot#-custom-themes">custom themes</a> guide.</p>
+<h2 id="faces">Faces</h2>
+<ul class="faces">
+  <li><img src="img/face-neutral.jpg" alt="Calm" width="120" height="120"></li>
+  <li><img src="img/face-laugh.jpg" alt="Laughing" width="120" height="120"></li>
+  <li><img src="img/face-heart-eyes.jpg" alt="Heart eyes" width="120" height="120"></li>
+  <li><img src="img/face-starstruck.jpg" alt="Star eyes" width="120" height="120"></li>
+</ul>
 
-<div class="next"><a class="btn secondary" href="gemini-key.html">Back</a><a class="btn" href="help.html">Help and troubleshooting</a></div>
+<h2 id="more">More</h2>
+<ul class="tiles">
+  <li><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path class="ac" d="M40 8a24 24 0 1 0 16 34A20 20 0 0 1 40 8z"/></svg><strong>Naps</strong>Sleeps when alone, and at night</li>
+  <li><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect class="ln" x="18" y="6" width="28" height="52" rx="7"/><path class="ln" d="M28 50h8"/></svg><strong>Phone page</strong><code>http://deskbot.local</code> on the same Wi-Fi</li>
+  <li><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path class="ln" d="M32 8a24 24 0 1 0 0 48c4 0 5-3 3-6s0-7 4-7h7a10 10 0 0 0 10-10C56 19 45 8 32 8z"/><circle class="fill-ac" cx="22" cy="26" r="4"/><circle class="dot" cx="34" cy="19" r="4"/><circle class="fill-ac" cx="44" cy="28" r="4"/></svg><strong>Themes</strong><a href="https://github.com/anhhuy-dinh/DeskBot#-custom-themes">Your own colours</a></li>
+</ul>
+
+<div class="next"><a class="btn secondary" href="gemini-key.html">Back</a><a class="btn" href="help.html">Help</a></div>
 </main>
 <footer class="site-footer">
   <div class="wrap">
-    <p>DeskBot is a free, open-source hobby project (MIT license). Source code: <a href="https://github.com/anhhuy-dinh/DeskBot">github.com/anhhuy-dinh/DeskBot</a>.</p>
-    <p>Not affiliated with Waveshare, Espressif, Meta or Google. Flashing uses <a href="https://github.com/esphome/esp-web-tools">ESP Web Tools</a> (Apache-2.0).</p>
+    <p>Free and open source (MIT) &middot; <a href="https://github.com/anhhuy-dinh/DeskBot">GitHub</a></p>
+    <p>Not affiliated with Waveshare, Espressif, Meta or Google.</p>
   </div>
 </footer>
 </body>

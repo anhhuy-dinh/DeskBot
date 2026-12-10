@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Step 4: pair with the Muse app</title>
-<meta name="description" content="How to pair DeskBot with the Muse app.">
+<meta name="description" content="Pair DeskBot with the Muse app on your phone.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -15,43 +15,30 @@
 <header class="site-header">
   <div class="wrap">
     <a class="brand" href="index.html"><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><circle cx="20" cy="20" r="18.5" fill="#05070d" stroke="#2b3656" stroke-width="2"/><rect x="9.5" y="12.5" width="8.5" height="13" rx="4" fill="#2ec4ff"/><rect x="22" y="12.5" width="8.5" height="13" rx="4" fill="#2ec4ff"/></svg><span>DeskBot</span></a>
-    <nav class="site-nav" aria-label="Main"><ul><li><a href="index.html">Home</a></li><li><a href="install.html">Install</a></li><li><a href="setup.html">Setup</a></li><li><a href="use.html">Using DeskBot</a></li><li><a href="help.html">Help</a></li></ul></nav>
+    <nav class="site-nav" aria-label="Main"><ul><li><a href="index.html">Home</a></li><li><a href="install.html">Flash</a></li><li><a href="setup.html">Setup</a></li><li><a href="use.html">Use</a></li><li><a href="help.html">Help</a></li></ul></nav>
   </div>
 </header>
-<main id="main" class="wrap">
-<nav aria-label="Setup steps"><ol class="stepper"><li><a href="install.html">1. Flash</a></li><li><a href="setup.html#wifi">2. Wi-Fi</a></li><li><a href="muse-token.html">3. Muse token</a></li><li><span aria-current="step">4. Pair</span></li><li><a href="gemini-key.html">5. Voice key</a></li><li><a href="use.html">6. Use it</a></li></ol></nav>
-<h1>Step 4: pair with the Muse app</h1>
-<p class="lead">Pairing links DeskBot to your Muse account. You do it once, with the Muse app on your phone, over Bluetooth.</p>
+<main id="main" class="wrap narrow">
+<nav aria-label="Steps"><ol class="stepper"><li class="done"><a href="install.html">Flash</a></li><li class="done"><a href="setup.html#wifi">Wi-Fi</a></li><li class="done"><a href="muse-token.html">Token</a></li><li class="now"><a href="pair.html" aria-current="step">Pair</a></li><li><a href="gemini-key.html">Voice</a></li><li><a href="use.html">Talk</a></li></ol></nav>
 
-<div class="note"><p>First save your <a href="muse-token.html">Muse token</a> (step 3). DeskBot only waits for the app once it has a token.</p></div>
+<h1>Pair with the Muse app</h1>
 
-<h2>Pair</h2>
-<ol>
-  <li>Install the <strong>Muse</strong> app on your phone and sign in with the same account you used for the token. Turn on Bluetooth.</li>
-  <li>Keep DeskBot switched on and close to the phone.</li>
-  <li>In the app, add a new device. DeskBot shows up as <strong>MuseGadget-XXXXXX</strong> (six letters and numbers that are different for each board). Choose it.</li>
-  <li>DeskBot's screen dims and shows <strong>Pair with Muse</strong> with a round button. <strong>Tap the circle</strong> on DeskBot's screen to confirm.</li>
-  <li>If the app asks for Wi-Fi, choose a 2.4&nbsp;GHz network.</li>
-  <li>When the app says it's done, DeskBot is paired. Bluetooth stays on after pairing.</li>
+<ol class="mini">
+  <li><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect class="ln" x="18" y="6" width="28" height="52" rx="7"/><path class="ln" d="M28 50h8"/></svg><span>Install the <strong>Muse</strong> app. Sign in.</span></li>
+  <li><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path class="bl" d="M20 22l22 20-11 10V12l11 10-22 20"/></svg><span>Turn on Bluetooth. Keep DeskBot close.</span></li>
+  <li><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><circle class="ln" cx="32" cy="32" r="22"/><path class="ac" d="M32 22v20M22 32h20"/></svg><span>Add a device: pick <strong>MuseGadget-XXXXXX</strong>.</span></li>
+  <li><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><circle class="scr" cx="32" cy="32" r="26"/><circle class="ac" cx="32" cy="32" r="11"/></svg><span>Tap the circle on DeskBot's screen.</span></li>
+  <li><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><circle class="ln" cx="32" cy="32" r="22"/><path class="ac" d="M21 33l8 8 15-17"/></svg><span>Done! Bluetooth stays on.</span></li>
 </ol>
-<p class="muted small">The app's wording may differ a little. Look for adding a device or gadget.</p>
 
-<h2>DeskBot doesn't appear in the app</h2>
-<ul>
-  <li>Check that the token was saved: on the <a href="setup.html#check">setup page</a>, click <strong>Check</strong>.</li>
-  <li>Start pairing again on DeskBot: hold the face for 5 seconds to open the settings, then tap <strong>Muse: pair</strong>. It changes to &ldquo;Muse: open the app&rdquo;.</li>
-  <li>Make sure Bluetooth is on and the phone is close.</li>
-</ul>
-
-<h2>Pair again or unpair</h2>
-<p>Open the settings (hold the face for 5 seconds) and tap <strong>Muse: paired</strong>, then <strong>Tap again to forget</strong>. DeskBot forgets the pairing and waits for the app again. Removing DeskBot in the Muse app does the same.</p>
-
-<div class="next"><a class="btn secondary" href="muse-token.html">Back</a><a class="btn" href="gemini-key.html">Next: give it a voice</a></div>
+<details id="not-found"><summary>Not showing up?</summary><ul><li>Save the <a href="muse-token.html">token</a> first, then press <a href="setup.html#check">Check</a>.</li><li>On DeskBot: hold the face 5&nbsp;s, tap <strong>Muse: pair</strong>.</li><li>App asks for Wi-Fi? Pick 2.4&nbsp;GHz.</li></ul></details>
+<details><summary>Unpair?</summary><ul><li>Hold the face 5&nbsp;s, tap <strong>Muse: paired</strong>, then tap again.</li></ul></details>
+<div class="next"><a class="btn secondary" href="muse-token.html">Back</a><a class="btn" href="gemini-key.html">Next: voice</a></div>
 </main>
 <footer class="site-footer">
   <div class="wrap">
-    <p>DeskBot is a free, open-source hobby project (MIT license). Source code: <a href="https://github.com/anhhuy-dinh/DeskBot">github.com/anhhuy-dinh/DeskBot</a>.</p>
-    <p>Not affiliated with Waveshare, Espressif, Meta or Google. Flashing uses <a href="https://github.com/esphome/esp-web-tools">ESP Web Tools</a> (Apache-2.0).</p>
+    <p>Free and open source (MIT) &middot; <a href="https://github.com/anhhuy-dinh/DeskBot">GitHub</a></p>
+    <p>Not affiliated with Waveshare, Espressif, Meta or Google.</p>
   </div>
 </footer>
 </body>

@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Step 5: give DeskBot a voice</title>
-<meta name="description" content="How to get a free Google Gemini API key so DeskBot speaks Muse's replies.">
+<meta name="description" content="Get a free Google Gemini key so DeskBot speaks Muse's replies.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -15,48 +15,32 @@
 <header class="site-header">
   <div class="wrap">
     <a class="brand" href="index.html"><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><circle cx="20" cy="20" r="18.5" fill="#05070d" stroke="#2b3656" stroke-width="2"/><rect x="9.5" y="12.5" width="8.5" height="13" rx="4" fill="#2ec4ff"/><rect x="22" y="12.5" width="8.5" height="13" rx="4" fill="#2ec4ff"/></svg><span>DeskBot</span></a>
-    <nav class="site-nav" aria-label="Main"><ul><li><a href="index.html">Home</a></li><li><a href="install.html">Install</a></li><li><a href="setup.html">Setup</a></li><li><a href="use.html">Using DeskBot</a></li><li><a href="help.html">Help</a></li></ul></nav>
+    <nav class="site-nav" aria-label="Main"><ul><li><a href="index.html">Home</a></li><li><a href="install.html">Flash</a></li><li><a href="setup.html">Setup</a></li><li><a href="use.html">Use</a></li><li><a href="help.html">Help</a></li></ul></nav>
   </div>
 </header>
-<main id="main" class="wrap">
-<nav aria-label="Setup steps"><ol class="stepper"><li><a href="install.html">1. Flash</a></li><li><a href="setup.html#wifi">2. Wi-Fi</a></li><li><a href="muse-token.html">3. Muse token</a></li><li><a href="pair.html">4. Pair</a></li><li><span aria-current="step">5. Voice key</span></li><li><a href="use.html">6. Use it</a></li></ol></nav>
-<h1>Step 5: give DeskBot a voice (optional)</h1>
-<p class="lead">Without this step, Muse's replies show as text on DeskBot's screen. With a free Google Gemini key, DeskBot says them out loud in a natural voice, and its mouth moves as it talks.</p>
+<main id="main" class="wrap narrow">
+<nav aria-label="Steps"><ol class="stepper"><li class="done"><a href="install.html">Flash</a></li><li class="done"><a href="setup.html#wifi">Wi-Fi</a></li><li class="done"><a href="muse-token.html">Token</a></li><li class="done"><a href="pair.html">Pair</a></li><li class="now"><a href="gemini-key.html" aria-current="step">Voice</a></li><li><a href="use.html">Talk</a></li></ol></nav>
 
-<h2>Get a free key</h2>
-<ol>
-  <li>Open <a href="https://aistudio.google.com">aistudio.google.com</a> and sign in with your Google account.</li>
-  <li>Click <strong>Get API key</strong>, then <strong>Create API key</strong>.</li>
-  <li>Copy the key. It's free, and you don't need a payment card.</li>
-</ol>
-<p class="muted small">Google's pages change from time to time. Look for &ldquo;API key&rdquo;.</p>
-
-<h2>Send it to DeskBot</h2>
-<ol>
-  <li>Open the <a href="setup.html#voice">setup page</a> and click <strong>Connect to DeskBot</strong>.</li>
-  <li>Paste the key in the <strong>Gemini key</strong> box and click <strong>Save key</strong>.</li>
-  <li>DeskBot answers &ldquo;Key saved&rdquo;. Its next replies are spoken.</li>
+<h1>Give it a voice</h1>
+<p class="badge">Optional</p>
+<ol class="mini">
+  <li><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><circle class="ln" cx="32" cy="32" r="22"/><path class="ln" d="M10 32h44M32 10q-14 22 0 44M32 10q14 22 0 44"/></svg><span>Open <a href="https://aistudio.google.com">aistudio.google.com</a>. Sign in with Google.</span></li>
+  <li><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><circle class="ac" cx="20" cy="32" r="10"/><path class="ac" d="M30 32h26M48 32v10M56 32v7"/></svg><span>Click <strong>Get API key</strong>, then <strong>Create API key</strong>.</span></li>
+  <li><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect class="ln" x="22" y="18" width="28" height="38" rx="5"/><path class="ac" d="M14 46V14q0-6 6-6h22"/></svg><span>Copy the key. Free, no card.</span></li>
+  <li><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path class="ac" d="M2 32h16"/><circle class="scr" cx="40" cy="32" r="21"/><rect class="eye" x="31.6" y="25.3" width="5.9" height="11.8" rx="3.0"/><rect class="eye" x="42.5" y="25.3" width="5.9" height="11.8" rx="3.0"/></svg><span>Paste it on the <a href="setup.html#voice">setup page</a>.</span></li>
 </ol>
 
-<h2>Free limits</h2>
-<ul>
-  <li>The free plan allows about <strong>3 spoken replies a minute</strong> and a small number per day.</li>
-  <li>When the limit is used up, replies show as text again until it resets. Nothing breaks.</li>
+<ul class="tiles">
+  <li><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path class="ln" d="M8 26h10l12-10v32L18 38H8z"/><path class="ac" d="M38 24q6 8 0 16M46 17q12 15 0 30"/></svg><strong>With a key</strong>Spoken replies</li>
+  <li><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path class="ln" d="M8 12h48v30H28l-11 10V42H8z"/><path class="ac" d="M18 24h28M18 31h16"/></svg><strong>Without</strong>Text on screen</li>
 </ul>
-
-<h2>Privacy</h2>
-<ul>
-  <li>To be spoken, <strong>only Muse's reply text</strong> is sent to Google. Your voice and what you said are never sent to Google.</li>
-  <li>On the free plan, Google may use that text to improve its products. Don't use spoken replies for anything you wouldn't want Google to see.</li>
-  <li>DeskBot keeps the key in its memory without encryption. If you lose the board, delete the key in AI Studio.</li>
-</ul>
-
-<div class="next"><a class="btn secondary" href="pair.html">Back</a><a class="btn" href="use.html">Next: use DeskBot</a></div>
+<details><summary>Limits and privacy</summary><ul><li>About 3 spoken replies a minute, plus a daily cap. Then text.</li><li>Only Muse's reply text goes to Google. Never your voice.</li><li>Lost the board? Delete the key in AI Studio.</li></ul></details>
+<div class="next"><a class="btn secondary" href="pair.html">Back</a><a class="btn" href="setup.html#voice">Paste it</a></div>
 </main>
 <footer class="site-footer">
   <div class="wrap">
-    <p>DeskBot is a free, open-source hobby project (MIT license). Source code: <a href="https://github.com/anhhuy-dinh/DeskBot">github.com/anhhuy-dinh/DeskBot</a>.</p>
-    <p>Not affiliated with Waveshare, Espressif, Meta or Google. Flashing uses <a href="https://github.com/esphome/esp-web-tools">ESP Web Tools</a> (Apache-2.0).</p>
+    <p>Free and open source (MIT) &middot; <a href="https://github.com/anhhuy-dinh/DeskBot">GitHub</a></p>
+    <p>Not affiliated with Waveshare, Espressif, Meta or Google.</p>
   </div>
 </footer>
 </body>

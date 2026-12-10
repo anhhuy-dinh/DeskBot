@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<title>Step 1: install DeskBot</title>
-<meta name="description" content="Flash the DeskBot firmware onto the Waveshare ESP32-S3-Touch-AMOLED-1.75 from Chrome or Edge.">
+<title>Step 1: flash DeskBot</title>
+<meta name="description" content="Flash DeskBot onto the Waveshare ESP32-S3-Touch-AMOLED-1.75 from Chrome or Edge.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 <script type="module" src="vendor/esp-web-tools-10.5.2/install-button.js"></script>
@@ -16,78 +16,45 @@
 <header class="site-header">
   <div class="wrap">
     <a class="brand" href="index.html"><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><circle cx="20" cy="20" r="18.5" fill="#05070d" stroke="#2b3656" stroke-width="2"/><rect x="9.5" y="12.5" width="8.5" height="13" rx="4" fill="#2ec4ff"/><rect x="22" y="12.5" width="8.5" height="13" rx="4" fill="#2ec4ff"/></svg><span>DeskBot</span></a>
-    <nav class="site-nav" aria-label="Main"><ul><li><a href="index.html">Home</a></li><li><a href="install.html" aria-current="page">Install</a></li><li><a href="setup.html">Setup</a></li><li><a href="use.html">Using DeskBot</a></li><li><a href="help.html">Help</a></li></ul></nav>
+    <nav class="site-nav" aria-label="Main"><ul><li><a href="index.html">Home</a></li><li><a href="install.html" aria-current="page">Flash</a></li><li><a href="setup.html">Setup</a></li><li><a href="use.html">Use</a></li><li><a href="help.html">Help</a></li></ul></nav>
   </div>
 </header>
-<main id="main" class="wrap">
-<nav aria-label="Setup steps"><ol class="stepper"><li><span aria-current="step">1. Flash</span></li><li><a href="setup.html#wifi">2. Wi-Fi</a></li><li><a href="muse-token.html">3. Muse token</a></li><li><a href="pair.html">4. Pair</a></li><li><a href="gemini-key.html">5. Voice key</a></li><li><a href="use.html">6. Use it</a></li></ol></nav>
-<h1>Step 1: install DeskBot</h1>
-<p class="lead">This puts the DeskBot software (the &ldquo;firmware&rdquo;) on your board, straight from this page. Nothing to download or install on your computer.</p>
+<main id="main" class="wrap narrow">
+<nav aria-label="Steps"><ol class="stepper"><li class="now"><a href="install.html" aria-current="step">Flash</a></li><li><a href="setup.html#wifi">Wi-Fi</a></li><li><a href="muse-token.html">Token</a></li><li><a href="pair.html">Pair</a></li><li><a href="gemini-key.html">Voice</a></li><li><a href="use.html">Talk</a></li></ol></nav>
 
-<div class="note" id="browsers">
-  <p><strong>Use Chrome, Edge or Opera on a computer</strong> (Windows, Mac, Linux or a Chromebook).
-  These pages talk to DeskBot over the USB cable with a browser feature called Web Serial.
-  Safari, Firefox and phone or tablet browsers don't have it.</p>
-</div>
-
-
-<h2>Before you start</h2>
-<ol>
-  <li>Plug the board into your computer with a USB-C data cable.</li>
-  <li>Close other programs or tabs that might be using the board, such as the DeskBot <a href="setup.html">setup page</a>, Arduino or a serial monitor. Only one program can use it at a time.</li>
+<h1>Flash DeskBot</h1>
+<p class="badge"><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect class="ln" x="6" y="10" width="52" height="34" rx="5"/><path class="ln" d="M22 56h20M32 44v12"/></svg> Computer: Chrome, Edge or Opera <span aria-hidden="true">&middot;</span> <svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect class="ln" x="18" y="6" width="28" height="52" rx="7"/><path class="x" d="M8 8l48 48"/></svg> <span>Not phones, Safari or Firefox</span></p>
+<ol class="mini">
+  <li><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect class="ln" x="24" y="6" width="16" height="12" rx="4"/><path class="ln" d="M28 18v6h8v-6"/><path class="ac" d="M32 24v12q0 16 16 16h10"/></svg><span>Plug in the board with a USB-C data cable.</span></li>
+  <li><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path class="ln" d="M16 10l30 18-13 3 8 15-7 4-8-15-10 8z"/><path class="ac" d="M50 44l6 6M52 36h8M44 52v8"/></svg><span>Click Install. Pick <strong>USB JTAG/serial debug unit</strong>.</span></li>
+  <li><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path class="ac" d="M32 6l6 18 18 6-18 6-6 18-6-18-18-6 18-6z"/></svg><span>First time? Choose <strong>Erase</strong>.</span></li>
+  <li><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><circle class="ln" cx="32" cy="34" r="22"/><path class="ac" d="M32 22v12l9 6"/><path class="ln" d="M26 6h12"/></svg><span>Wait a few minutes. DeskBot opens its eyes.</span></li>
 </ol>
 
-<div class="card">
-  <h2 id="flash">Install</h2>
-  <p>
-    <esp-web-install-button manifest="firmware/manifest.json">
-      <button slot="activate">Install DeskBot</button>
-      <span slot="unsupported"><strong>This browser can't flash the board.</strong> Open this page in Chrome or Edge on a computer.</span>
-      <span slot="not-allowed"><strong>This page must be opened over https</strong> (or from localhost) to flash the board.</span>
-    </esp-web-install-button>
-  </p>
-  <ol>
-    <li>Click <strong>Install DeskBot</strong>.</li>
-    <li>A list of devices opens. Pick the one that looks like <strong>USB JTAG/serial debug unit</strong> (on a Mac it may end in <code>usbmodem</code>, on Windows it shows a <code>COM</code> number) and click <strong>Connect</strong>.</li>
-    <li>Click <strong>Install DeskBot</strong> in the window that opens. Choose whether to erase (see below), then confirm.</li>
-    <li>Wait until it says the installation is complete. It takes a few minutes. Don't unplug the board meanwhile.</li>
-    <li>DeskBot restarts and opens its eyes. If the screen stays dark, unplug the board and plug it back in.</li>
-  </ol>
+<div class="card center" id="flash">
+  <esp-web-install-button manifest="firmware/manifest.json">
+    <button slot="activate" class="big">Install DeskBot</button>
+    <span slot="unsupported"><strong>This browser can't flash.</strong> Use Chrome or Edge on a computer.</span>
+    <span slot="not-allowed"><strong>Open this page over https</strong> (or localhost) to flash.</span>
+  </esp-web-install-button>
 </div>
 
-<h2 id="erase">Erase or not?</h2>
-<p>Before installing, you're asked whether to erase the device.</p>
-<ul>
-  <li><strong>Erase</strong> for a first install, or for a fresh start. It wipes everything on the board, including your Wi-Fi, Muse token, Gemini key, Muse pairing and settings.</li>
-  <li><strong>Don't erase</strong> to update DeskBot. Your Wi-Fi, keys, pairing and settings are kept.</li>
+<h2 id="erase">Erase?</h2>
+<ul class="tiles">
+  <li><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path class="ac" d="M32 6l6 18 18 6-18 6-6 18-6-18-18-6 18-6z"/></svg><strong>Erase</strong>First install or a fresh start. Wipes Wi-Fi, keys and pairing.</li>
+  <li><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect class="ln" x="12" y="14" width="40" height="40" rx="8"/><path class="ac" d="M22 34l7 7 14-15"/></svg><strong>Don't erase</strong>Updates. Keeps everything.</li>
 </ul>
-<div class="warn">
-  <p>If the board came with other software, erasing replaces it for good. This site can't put the original software back.</p>
-</div>
+<p class="muted">Erasing replaces any other software on the board for good.</p>
 
-<h2 id="no-port">The board doesn't show up in the list</h2>
-<ul>
-  <li><strong>Try another cable.</strong> Many USB-C cables only charge and can't carry data.</li>
-  <li>Plug straight into the computer instead of a hub or dock, or try another USB port.</li>
-  <li>Close other programs and browser tabs that might be connected to the board, then try again.</li>
-  <li><strong>Start it in download mode:</strong> unplug the board, hold its <strong>BOOT</strong> button, plug it in, then let go. Click Install again. When the install is done, unplug the board and plug it back in.</li>
-  <li>On Linux, your user may need permission to use serial ports (often by joining the <code>dialout</code> group, then logging out and back in).</li>
-</ul>
+<details id="no-port"><summary>Board not in the list?</summary><ul><li>Try another cable: many only charge.</li><li>Plug straight in. Close other tabs or apps using the board.</li><li>Unplug, hold <strong>BOOT</strong>, plug in, let go. Click Install again.</li></ul></details>
+<details id="boot-loop"><summary>Keeps restarting?</summary><ul><li>Unplug USB and switch the battery off.</li><li>Wait 10 seconds, then switch it back on.</li><li>Flashing again won't fix this.</li></ul></details>
 
-<h2 id="boot-loop">It keeps restarting (boot loop)</h2>
-<p>Sometimes a chip on the board gets stuck and DeskBot restarts over and over. Installing again doesn't fix this, but a full power-off does:</p>
-<ol>
-  <li>Unplug the USB cable.</li>
-  <li>Switch off the battery (or unplug it, if it has no switch).</li>
-  <li>Wait 10 seconds, then switch it back on and plug in USB.</li>
-</ol>
-
-<div class="next"><a class="btn secondary" href="index.html">Back</a><a class="btn" href="setup.html#wifi">Next: connect to Wi-Fi</a></div>
+<div class="next"><a class="btn secondary" href="index.html">Back</a><a class="btn" href="setup.html#wifi">Next: Wi-Fi</a></div>
 </main>
 <footer class="site-footer">
   <div class="wrap">
-    <p>DeskBot is a free, open-source hobby project (MIT license). Source code: <a href="https://github.com/anhhuy-dinh/DeskBot">github.com/anhhuy-dinh/DeskBot</a>.</p>
-    <p>Not affiliated with Waveshare, Espressif, Meta or Google. Flashing uses <a href="https://github.com/esphome/esp-web-tools">ESP Web Tools</a> (Apache-2.0).</p>
+    <p>Free and open source (MIT) &middot; <a href="https://github.com/anhhuy-dinh/DeskBot">GitHub</a> &middot; Flashing by <a href="https://github.com/esphome/esp-web-tools">ESP Web Tools</a> (Apache-2.0)</p>
+    <p>Not affiliated with Waveshare, Espressif, Meta or Google.</p>
   </div>
 </footer>
 </body>
