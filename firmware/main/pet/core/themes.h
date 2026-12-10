@@ -15,6 +15,7 @@ struct EyeTheme {
     uint32_t bg = 0x000000;      // background (keep black on AMOLED to save power)
     float size = 1.0f;           // eye size multiplier
     float roundness = 1.0f;      // multiplies the expression corner radius (0.3 = boxy)
+    bool ribbon = false;         // a bow (in the accent colour) on the pet's head
 };
 
 int BuiltinThemeCount();

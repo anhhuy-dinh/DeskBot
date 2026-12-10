@@ -5,14 +5,15 @@
 namespace pet {
 namespace {
 
-const std::array<EyeTheme, 6>& Themes() {
-    static const std::array<EyeTheme, 6> themes = {{
+const std::array<EyeTheme, 7>& Themes() {
+    static const std::array<EyeTheme, 7> themes = {{
         {"aqua", 0x35E6FF, 0xFF5FA2, 0x000000, 1.0f, 1.0f},
         {"sunny", 0xFFC93C, 0xFF6B6B, 0x000000, 1.0f, 1.0f},
         {"mint", 0x5CFFB0, 0xFF7AC8, 0x000000, 0.95f, 1.0f},
         {"ember", 0xFF6B3D, 0xFFD23F, 0x000000, 1.05f, 0.6f},
         {"snow", 0xF2F4FF, 0xFF8FB8, 0x000000, 1.0f, 1.0f},
         {"robo", 0x7CFF4F, 0xFF4F7C, 0x000000, 1.1f, 0.3f},
+        {"pink", 0xFF9ACD, 0xFF3D8B, 0x000000, 1.0f, 1.0f, true},
     }};
     return themes;
 }

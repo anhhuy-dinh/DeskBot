@@ -13,6 +13,7 @@
 #include "themes.h"
 #include "tictactoe.h"
 #include "touch_gesture.h"
+#include "ribbon.h"
 
 #include <cstring>
 
@@ -335,7 +336,34 @@ static void TestMusePairingVectors() {
     CHECK(sizeof(kMusePairingVectors) / sizeof(kMusePairingVectors[0]) == 5);
 }
 
+// The pink theme wears the ribbon, and the bow stays inside its box at any tilt the
+// renderer uses (it sways a little).
+static void TestRibbon() {
+    int pink = BuiltinThemeIndex("pink");
+    CHECK(pink >= 0);
+    CHECK(pink >= 0 && BuiltinTheme(pink).ribbon);
+    CHECK(!BuiltinTheme(0).ribbon);
+    for (float tilt : {-25.0f, -12.0f, 0.0f, 12.0f, 25.0f}) {
+        RibbonShape r = MakeRibbon(150, 100, tilt);
+        for (const auto& p : r.parts) {
+            if (p.circle) {
+                CHECK(p.r > 1);
+                CHECK(p.p[0].x - p.r >= 0 && p.p[0].x + p.r <= 150);
+                CHECK(p.p[0].y - p.r >= 0 && p.p[0].y + p.r <= 100);
+            } else {
+                for (const auto& q : p.p) CHECK(q.x >= 0 && q.x <= 150 && q.y >= 0 && q.y <= 100);
+            }
+        }
+    }
+    // Untilted, the bow is mirror-symmetric about the box's centre line.
+    RibbonShape r = MakeRibbon(150, 100, 0);
+    float sum = 0;
+    for (const auto& p : r.parts) sum += p.circle ? p.p[0].x - 75 : (p.p[0].x + p.p[1].x + p.p[2].x) / 3 - 75;
+    CHECK(sum > -1 && sum < 1);
+}
+
 int main() {
+    TestRibbon();
     TestMusePairingVectors();
     TestPomodoro();
     TestTimerClock();

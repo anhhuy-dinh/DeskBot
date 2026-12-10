@@ -20,6 +20,9 @@ constexpr int kMouthDrop = 100;   // mouth centre below the screen centre
 constexpr float kMouthHalfW = 42.0f;
 constexpr uint32_t kTearColor = 0x7FD8FF;
 constexpr uint32_t kBlushColor = 0xFF6F91;
+constexpr int kRibbonW = 176;          // the bow's box
+constexpr int kRibbonH = 118;
+constexpr float kRibbonTilt = 16.0f;   // degrees, a jaunty angle over the right eye
 
 lv_color_t Hex(uint32_t rgb) { return lv_color_hex(rgb); }
 
@@ -63,6 +66,13 @@ void EyeRenderer::Create(lv_obj_t* parent, int width, int height) {
     mouth_fill_ = PlainObj(mouth_box_);
     lv_obj_set_style_radius(mouth_fill_, LV_RADIUS_CIRCLE, 0);
     lv_obj_add_flag(mouth_box_, LV_OBJ_FLAG_HIDDEN);
+
+    ribbon_ = PlainObj(root_);
+    lv_obj_set_size(ribbon_, kRibbonW, kRibbonH);
+    lv_obj_set_style_bg_opa(ribbon_, LV_OPA_TRANSP, 0);
+    lv_obj_add_event_cb(ribbon_, RibbonDrawCb, LV_EVENT_DRAW_MAIN, this);
+    ribbon_shape_ = MakeRibbon(kRibbonW, kRibbonH, kRibbonTilt);
+    lv_obj_add_flag(ribbon_, LV_OBJ_FLAG_HIDDEN);
 
     zzz_ = lv_label_create(root_);
     lv_label_set_text(zzz_, "z  Z");
@@ -166,6 +176,59 @@ void EyeRenderer::ApplyColors() {
     lv_obj_set_style_text_color(zzz_, Hex(theme_.eye), 0);
     lv_obj_set_style_line_color(mouth_line_, eye, 0);
     lv_obj_set_style_bg_color(mouth_fill_, mid, 0);
+    if (theme_.ribbon) {
+        lv_obj_remove_flag(ribbon_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_invalidate(ribbon_);  // its colours come from the theme
+    } else {
+        lv_obj_add_flag(ribbon_, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+// Draws the bow's triangles and circles into the object's box, lit from the top left.
+void EyeRenderer::RibbonDrawCb(lv_event_t* e) {
+    auto* self = static_cast<EyeRenderer*>(lv_event_get_user_data(e));
+    lv_obj_t* obj = static_cast<lv_obj_t*>(lv_event_get_target(e));
+    lv_layer_t* layer = lv_event_get_layer(e);
+    lv_area_t box;
+    lv_obj_get_coords(obj, &box);
+    lv_color_t lit = Hex(self->theme_.accent);
+    auto shade = [&](RibbonShade s) {
+        return s == RibbonShade::Lit ? lit : s == RibbonShade::Mid ? lv_color_darken(lit, 45) : lv_color_darken(lit, 100);
+    };
+    for (const RibbonPart& p : self->ribbon_shape_.parts) {
+        if (p.circle) {
+            lv_draw_rect_dsc_t d;
+            lv_draw_rect_dsc_init(&d);
+            d.bg_color = shade(p.shade);
+            d.radius = LV_RADIUS_CIRCLE;
+            lv_area_t a;
+            a.x1 = box.x1 + static_cast<int32_t>(std::lround(p.p[0].x - p.r));
+            a.y1 = box.y1 + static_cast<int32_t>(std::lround(p.p[0].y - p.r));
+            a.x2 = box.x1 + static_cast<int32_t>(std::lround(p.p[0].x + p.r));
+            a.y2 = box.y1 + static_cast<int32_t>(std::lround(p.p[0].y + p.r));
+            lv_draw_rect(layer, &d, &a);
+        } else {
+            lv_draw_triangle_dsc_t d;
+            lv_draw_triangle_dsc_init(&d);
+            d.color = shade(p.shade);
+            d.opa = LV_OPA_COVER;
+            for (int k = 0; k < 3; ++k) {
+                d.p[k].x = box.x1 + static_cast<lv_value_precise_t>(p.p[k].x);
+                d.p[k].y = box.y1 + static_cast<lv_value_precise_t>(p.p[k].y);
+            }
+            lv_draw_triangle(layer, &d);
+        }
+    }
+}
+
+// The bow sits on the head above the right eye and moves with the face (gaze and bounce).
+void EyeRenderer::LayoutRibbon(int cx, int cy) {
+    if (!theme_.ribbon) return;
+    int eye_x = cx + static_cast<int>(kEyeSpacing * theme_.size);
+    int eye_top = cy - static_cast<int>(kBaseEyeH * theme_.size / 2);
+    int x = eye_x - kRibbonW / 2 - 4;
+    int y = eye_top - kRibbonH + 22;
+    if (lv_obj_get_x(ribbon_) != x || lv_obj_get_y(ribbon_) != y) lv_obj_set_pos(ribbon_, x, y);
 }
 
 void EyeRenderer::TimerCb(lv_timer_t* t) {
@@ -265,6 +328,7 @@ void EyeRenderer::Tick() {
     int cx = width_ / 2 + static_cast<int>(gaze_x_ * kGazePxX);
     int cy = height_ / 2 - lift + static_cast<int>(gaze_y_ * kGazePxY);
     int spacing = static_cast<int>(kEyeSpacing * theme_.size);
+    LayoutRibbon(cx, cy + static_cast<int>(rdy));  // the bow rides on the right eye's bounce
     // Perspective: the eye on the side we look towards grows a little.
     EyeShape l = cur_left_, r = cur_right_;
     l.w *= 1.0f - 0.07f * gaze_x_;

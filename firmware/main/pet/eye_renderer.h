@@ -7,6 +7,7 @@
 #include <cstdint>
 
 #include "expressions.h"
+#include "ribbon.h"
 #include "themes.h"
 
 namespace pet {
@@ -54,6 +55,8 @@ private:
     };
 
     static void TimerCb(lv_timer_t* t);
+    static void RibbonDrawCb(lv_event_t* e);
+    void LayoutRibbon(int cx, int cy);
     void Tick();
     void CreateEye(EyeObjs& o);
     void LayoutEye(EyeObjs& o, const EyeShape& s, bool mirror, int cx, int cy, float extra_h,
@@ -86,6 +89,8 @@ private:
     lv_obj_t* mouth_box_ = nullptr;   // clips mouth_fill_ to make a "D" grin
     lv_obj_t* mouth_fill_ = nullptr;
     lv_point_precise_t mouth_pts_[kMouthPts];
+    lv_obj_t* ribbon_ = nullptr;  // the theme's bow; drawn by RibbonDrawCb
+    RibbonShape ribbon_shape_{};
     bool accent_ = false;
 
     // gaze

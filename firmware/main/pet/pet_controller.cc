@@ -181,7 +181,7 @@ void PetController::MountSdAndLoadThemes() {
              (unsigned long long)card->csd.capacity * card->csd.sector_size / (1024 * 1024));
 
     // Custom themes: /sdcard/themes/<name>.json
-    //   {"name":"ocean","eye":"#2EC4FF","accent":"#FF70A6","size":1.1,"roundness":0.8}
+    //   {"name":"ocean","eye":"#2EC4FF","accent":"#FF70A6","size":1.1,"roundness":0.8,"ribbon":true}
     DIR* dir = opendir("/sdcard/themes");
     if (!dir) return;
     while (struct dirent* ent = readdir(dir)) {
@@ -216,6 +216,7 @@ void PetController::MountSdAndLoadThemes() {
         ParseHexColor(str("background"), t.bg);
         t.size = std::fmin(1.3f, std::fmax(0.6f, num("size", 1.0f)));
         t.roundness = std::fmin(1.5f, std::fmax(0.1f, num("roundness", 1.0f)));
+        t.ribbon = cJSON_IsTrue(cJSON_GetObjectItem(root, "ribbon"));
         cJSON_Delete(root);
         if (!ok) {
             ESP_LOGW(TAG, "Theme %s needs an \"eye\" colour", path);
