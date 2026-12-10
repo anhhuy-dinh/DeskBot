@@ -8,6 +8,7 @@
 
 #include "expressions.h"
 #include "mood.h"
+#include "wifi_args.h"
 #include "sfx.h"
 #include "alarm.h"
 #include "timer_clock.h"
@@ -262,6 +263,19 @@ static void TestNap() {
     CHECK(!IsNightHour(7, 22, 7) && !IsNightHour(12, 22, 7) && !IsNightHour(21, 22, 7));
     CHECK(IsNightHour(2, 1, 5) && !IsNightHour(5, 1, 5) && !IsNightHour(0, 1, 5));
     CHECK(!IsNightHour(3, 0, 0));
+}
+
+static void TestWifiArgs() {
+    std::string ssid, pass;
+    CHECK(ParseWifiArgs("Home secret123", &ssid, &pass) && ssid == "Home" && pass == "secret123");
+    CHECK(ParseWifiArgs("My Home secret123", &ssid, &pass) && ssid == "My Home" && pass == "secret123");
+    CHECK(ParseWifiArgs("\"My Home\" pass word 1", &ssid, &pass) && ssid == "My Home" && pass == "pass word 1");
+    CHECK(ParseWifiArgs("\"Cafe\"", &ssid, &pass) && ssid == "Cafe" && pass.empty());  // open network
+    CHECK(ParseWifiArgs("\"Say \\\"hi\\\"\" x", &ssid, &pass) && ssid == "Say \"hi\"" && pass == "x");
+    CHECK(!ParseWifiArgs("", &ssid, &pass));
+    CHECK(!ParseWifiArgs("\"unterminated pass", &ssid, &pass));
+    CHECK(!ParseWifiArgs(std::string("\"") + std::string(33, 'a') + "\" p", &ssid, &pass));  // SSID > 32 bytes
+    CHECK(!ParseWifiArgs("\"ok\" " + std::string(65, 'p'), &ssid, &pass));                // password > 64 bytes
 }
 
 static void TestSfx() {
@@ -866,6 +880,7 @@ int main() {
     TestMotionDetector();
     TestMood();
     TestNap();
+    TestWifiArgs();
     TestTtsStream();
     TestPlayoutGate();
     TestSplitFirstSentence();

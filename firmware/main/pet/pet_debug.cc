@@ -5,6 +5,7 @@
 //   theme <name>       -> switch theme
 //   screen <name>      -> open a UI screen (eyes, menu, dice, coin, ttt, clock)
 //   status             -> print mood/sensor status JSON
+//   wifi <ssid> <pass> | wifi "<ssid>" <pass with spaces> -> save a network, reboot
 //   muse token <t>     -> store the Muse SDK token (never echoed); muse status / muse forget-token
 //   muse pair | muse confirm | muse forget -> Muse BLE pairing: advertise, confirm the prompt
 //                         (bench: physical access), erase the Muse credentials
@@ -40,6 +41,7 @@
 
 #include "pet_controller.h"
 #include "pet_display.h"
+#include "wifi_args.h"
 #if CONFIG_PET_MUSE
 #include <esp_timer.h>
 
@@ -377,13 +379,13 @@ void Handle(char* line) {
     } else if (strcmp(line, "scan") == 0) {
         PrintScan();
     } else if (strcmp(line, "wifi") == 0) {
-        // "wifi <ssid> <password>": the password is the last word, so SSIDs may contain spaces.
-        // Saved to NVS like the setup portal does; the board reboots and joins it.
-        size_t sp = a.rfind(' ');
-        std::string ssid = sp == std::string::npos ? a : a.substr(0, sp);
-        std::string pass = sp == std::string::npos ? "" : a.substr(sp + 1);
-        if (ssid.empty() || ssid.size() > 32 || pass.size() > 64) {
-            printf("usage: wifi <ssid> <password>\n");
+        // "wifi <ssid> <password>" (the password is the last word, so SSIDs may contain spaces)
+        // or "wifi \"<ssid>\" <password>" (the password is the rest of the line: spaces allowed,
+        // empty for an open network). Saved to NVS like the setup portal does; the board
+        // reboots and joins it.
+        std::string ssid, pass;
+        if (!ParseWifiArgs(a, &ssid, &pass)) {
+            printf("usage: wifi <ssid> <password> | wifi \"<ssid>\" <password with spaces>\n");
         } else {
             SsidManager::GetInstance().AddSsid(ssid, pass);
             printf("WIFI saved '%s', rebooting\n", ssid.c_str());
