@@ -27,6 +27,10 @@
 #include "settings.h"
 #include "sfx.h"
 #include "wifi_manager.h"
+#if CONFIG_PET_MUSE
+#include "muse/muse_pairing.h"
+#include "muse/muse_store.h"
+#endif
 
 #define TAG "PetController"
 
@@ -117,6 +121,13 @@ void PetController::Start(const PetHal& hal) {
     xTaskCreatePinnedToCore(SfxTaskEntry, "pet_sfx", 4096, this, 3, nullptr, 0);
     xTaskCreatePinnedToCore(TaskEntry, "pet", 6144, this, 4, nullptr, 0);
     StartDebugConsole(hal_.display);
+#if CONFIG_PET_MUSE
+    // Muse Link setup over BLE: only while unpaired, and only with an SDK token to hand
+    // the app (`muse pair` starts it by hand).
+    muse::SetConfirmPromptCallback([this](bool show) { muse_prompt_want_ = show ? 1 : 0; });
+    muse::SetPairedCallback([this] { muse_paired_ = true; });
+    if (!muse::IsPaired() && !muse::SdkToken().empty()) muse::StartPairing();
+#endif
     ESP_LOGI(TAG, "Pet started (theme=%s, sd=%d)", settings_.theme.c_str(), sd_mounted_);
 }
 
@@ -684,6 +695,64 @@ void PetController::UpdateHoldRing(uint32_t held_ms) {
 
 // ------------------------------------------------------------------ main loop
 
+bool PetController::MusePaired() const {
+#if CONFIG_PET_MUSE
+    return muse::IsPaired();
+#else
+    return false;
+#endif
+}
+
+void PetController::ServiceMuse() {
+#if CONFIG_PET_MUSE
+    switch (static_cast<MuseRequest>(muse_request_.exchange(0))) {
+        case MuseRequest::Pair:
+            if (muse::SdkToken().empty()) {
+                ESP_LOGW(TAG, "Muse: no SDK token stored (run scripts/muse_token.sh)");
+            } else {
+                muse::StartPairing();
+            }
+            break;
+        case MuseRequest::Forget:
+            muse::Forget();
+            break;
+        default:
+            break;
+    }
+    int64_t press = muse_press_at_us_.exchange(0);
+    if (press) {
+        bool ok = muse::ConfirmPress(press);
+        ESP_LOGI(TAG, "Muse pairing tap %s", ok ? "confirmed" : "ignored");
+        if (ok) muse_prompt_want_ = 0;
+    }
+    if (muse_dismissed_.exchange(false)) {
+        ESP_LOGI(TAG, "Muse pairing prompt dismissed");
+    }
+    int want = muse_prompt_want_.exchange(-1);
+    if (want >= 0) {
+        DisplayLockGuard lock(hal_.display);
+        if (want == 1) {
+            ui_.ShowPairPrompt(
+                true,
+                // Only a press that began on the prompt reaches here: the overlay takes
+                // every touch from the moment it shows.
+                [this](int64_t pressed_us) { muse_press_at_us_ = pressed_us; },
+                [this] { muse_dismissed_ = true; });
+        } else {
+            ui_.ShowPairPrompt(false);
+        }
+    }
+    if (muse_paired_.exchange(false)) {
+        ESP_LOGI(TAG, "Muse paired");
+        {
+            DisplayLockGuard lock(hal_.display);
+            hal_.display->eyes().React(Expression::Starstruck, 2500);
+        }
+        PlaySoundNow(Sound::Sparkle);
+    }
+#endif
+}
+
 void PetController::TaskEntry(void* arg) { static_cast<PetController*>(arg)->Task(); }
 
 void PetController::Task() {
@@ -706,6 +775,7 @@ void PetController::Task() {
         }
         Msg m;
         while (xQueueReceive(queue_, &m, 0) == pdTRUE) HandleMsg(m, now);
+        ServiceMuse();
         if (now - last_second_ >= 1000) {
             last_second_ = now;
             EverySecond(now);

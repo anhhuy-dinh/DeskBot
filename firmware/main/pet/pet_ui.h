@@ -2,6 +2,8 @@
 // tic-tac-toe. Everything here runs in LVGL context (callbacks) or under the display lock.
 #pragma once
 
+#include <functional>
+
 #include <lvgl.h>
 
 #include <cstdint>
@@ -37,6 +39,13 @@ public:
     void RefreshMenu();
     // Text on the ringing screen ("Wake up!" for the alarm, "Time's up!" for the timer).
     void SetRingMessage(const char* text);
+    // Muse pairing prompt over every screen (lv_layer_top). Only a tap on the disc, its
+    // ring or a margin of 10 % of the screen around them confirms; other taps do nothing;
+    // a swipe dismisses. Call with the display locked.
+    // on_confirm gets the esp_timer time the confirming touch went down.
+    void ShowPairPrompt(bool show, std::function<void(int64_t pressed_us)> on_confirm = nullptr,
+                        std::function<void()> on_dismiss = nullptr);
+    bool PairPromptShown() const { return pair_prompt_ != nullptr; }
     // A timer, stopwatch or pomodoro is running (keeps the screen awake).
     // Debug console: "timer <seconds>", "pomo <0..2>", "stop".
     void DebugClock(const std::string& cmd);
@@ -83,6 +92,12 @@ private:
 
     static PetUi* From(lv_event_t* e);
     static void GestureCb(lv_event_t* e);
+    static void PairPromptCb(lv_event_t* e);
+
+    lv_obj_t* pair_prompt_ = nullptr;
+    std::function<void(int64_t)> pair_confirm_;
+    int64_t pair_pressed_us_ = 0;
+    std::function<void()> pair_dismiss_;
 
     PetController* ctl_ = nullptr;
     lv_obj_t* parent_ = nullptr;
@@ -97,6 +112,8 @@ private:
     lv_obj_t* mouth_btn_label_ = nullptr;
     lv_obj_t* sleep_btn_label_ = nullptr;
     lv_obj_t* alarm_btn_label_ = nullptr;
+    lv_obj_t* muse_btn_label_ = nullptr;
+    bool muse_forget_armed_ = false;  // a paired "Muse" button needs a second tap to forget
     lv_obj_t* bright_slider_ = nullptr;
     lv_obj_t* volume_slider_ = nullptr;
 

@@ -115,6 +115,10 @@ public:
     // SD card capacity and free space in bytes (false if no card).
     bool SdUsage(uint64_t& total, uint64_t& free_bytes) const;
 
+    // Muse (CONFIG_PET_MUSE): safe from any task; the work runs on the pet task.
+    enum class MuseRequest : int { None = 0, Pair, Forget };
+    void RequestMuse(MuseRequest r) { muse_request_ = static_cast<int>(r); }
+    bool MusePaired() const;
 private:
     enum class MsgKind : uint8_t { Gesture, Stimulus, Motion, Expression, Screen, Button, Sound, WifiConfig };
     struct Msg {
@@ -160,6 +164,15 @@ private:
     std::atomic<bool> ring_started_{false};
     std::atomic<bool> ring_request_{false};
     std::atomic<bool> alarm_ringing_message_{false};
+    // Muse pairing relay. BLE tasks and the LVGL tap only set these; the pet task acts on
+    // them (ServiceMuse) so pairing code never runs under the display lock and the
+    // screen is never touched from a BLE task.
+    std::atomic<int> muse_prompt_want_{-1};     // -1 nothing new, 0 hide, 1 show
+    std::atomic<int64_t> muse_press_at_us_{0};  // touch-down time of a tap on the disc
+    std::atomic<bool> muse_dismissed_{false};
+    std::atomic<bool> muse_paired_{false};
+    void ServiceMuse();
+    std::atomic<int> muse_request_{0};  // MuseRequest, done on the pet task
     uint32_t next_ring_sound_ = 0;
     // Guards settings_ and mood_, which the pet, LVGL, httpd and console tasks all touch.
     // Never take the display lock while holding it.

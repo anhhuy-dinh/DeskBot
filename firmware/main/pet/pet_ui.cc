@@ -1,6 +1,7 @@
 #include "pet_ui.h"
 
 #include <esp_random.h>
+#include <esp_timer.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -327,6 +328,23 @@ void PetUi::BuildMenu() {
         From(e)->Show(Screen::AlarmSet);
     }), 0);
     AddButton(menu_, "Wi-Fi setup", [](lv_event_t* e) { From(e)->ctl_->RequestWifiConfig(); });
+#if CONFIG_PET_MUSE
+    muse_forget_armed_ = false;
+    muse_btn_label_ = lv_obj_get_child(AddButton(menu_, "Muse", [](lv_event_t* e) {
+        PetUi* ui = From(e);
+        if (!ui->ctl_->MusePaired()) {
+            ui->ctl_->RequestMuse(PetController::MuseRequest::Pair);
+            lv_label_set_text(ui->muse_btn_label_, "Muse: open the app");
+        } else if (!ui->muse_forget_armed_) {
+            ui->muse_forget_armed_ = true;
+            lv_label_set_text(ui->muse_btn_label_, "Tap again to forget");
+        } else {
+            ui->muse_forget_armed_ = false;
+            ui->ctl_->RequestMuse(PetController::MuseRequest::Forget);
+            lv_label_set_text(ui->muse_btn_label_, "Muse: forgotten");
+        }
+    }), 0);
+#endif
     AddButton(menu_, "Back to face", [](lv_event_t* e) { From(e)->Show(Screen::Eyes); });
 }
 
@@ -347,6 +365,12 @@ void PetUi::RefreshMenu() {
     lv_label_set_text(alarm_btn_label_, buf);
     lv_slider_set_value(bright_slider_, s.brightness, LV_ANIM_OFF);
     lv_slider_set_value(volume_slider_, s.volume, LV_ANIM_OFF);
+#if CONFIG_PET_MUSE
+    if (muse_btn_label_) {
+        muse_forget_armed_ = false;
+        lv_label_set_text(muse_btn_label_, ctl_->MusePaired() ? "Muse: paired" : "Muse: pair");
+    }
+#endif
 }
 
 // ---------------------------------------------------------------- clock
@@ -1060,6 +1084,102 @@ void PetUi::TttFinishIfOver() {
         lv_label_set_text(ttt_status_, "Draw! Tap to replay");
         ctl_->OnGameResult(Stimulus::GameDraw);
     }
+}
+
+// ---- Muse pairing prompt -------------------------------------------------------------
+
+namespace {
+constexpr int kPairDisc = 200;  // diameter of the Confirm disc
+}  // namespace
+
+void PetUi::ShowPairPrompt(bool show, std::function<void(int64_t)> on_confirm, std::function<void()> on_dismiss) {
+    if (!show) {
+        if (pair_prompt_) {
+            lv_obj_delete_async(pair_prompt_);  // may be called from the prompt's own event
+            pair_prompt_ = nullptr;
+        }
+        pair_confirm_ = nullptr;
+        pair_dismiss_ = nullptr;
+        pair_pressed_us_ = 0;
+        return;
+    }
+    pair_confirm_ = std::move(on_confirm);
+    pair_dismiss_ = std::move(on_dismiss);
+    if (pair_prompt_) return;
+
+    // Full-screen dimmer: takes every touch so nothing reaches the screen below.
+    lv_obj_t* ov = lv_obj_create(lv_layer_top());
+    pair_prompt_ = ov;
+    lv_obj_remove_style_all(ov);
+    lv_obj_set_size(ov, width_, height_);
+    lv_obj_center(ov);
+    lv_obj_set_style_bg_color(ov, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(ov, LV_OPA_80, 0);
+    lv_obj_add_flag(ov, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_remove_flag(ov, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_remove_flag(ov, LV_OBJ_FLAG_GESTURE_BUBBLE);
+    lv_obj_add_event_cb(ov, PairPromptCb, LV_EVENT_PRESSED, this);
+    lv_obj_add_event_cb(ov, PairPromptCb, LV_EVENT_CLICKED, this);
+    lv_obj_add_event_cb(ov, PairPromptCb, LV_EVENT_GESTURE, this);
+
+    lv_obj_t* title = lv_label_create(ov);
+    lv_label_set_text(title, "Pair with Muse");
+    lv_obj_set_style_text_font(title, &lv_font_montserrat_28, 0);
+    lv_obj_set_style_text_color(title, lv_color_white(), 0);
+    lv_obj_align(title, LV_ALIGN_CENTER, 0, -kPairDisc / 2 - 40);
+
+    // The Confirm disc: an accent ring around a soft fill. Not clickable itself, so the
+    // overlay sees every tap and decides from its position.
+    lv_obj_t* disc = lv_obj_create(ov);
+    lv_obj_remove_style_all(disc);
+    lv_obj_set_size(disc, kPairDisc, kPairDisc);
+    lv_obj_center(disc);
+    lv_obj_set_style_radius(disc, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(disc, lv_color_hex(accent_), 0);
+    lv_obj_set_style_bg_opa(disc, LV_OPA_30, 0);
+    lv_obj_set_style_border_color(disc, lv_color_hex(accent_), 0);
+    lv_obj_set_style_border_width(disc, 6, 0);
+    lv_obj_remove_flag(disc, LV_OBJ_FLAG_CLICKABLE);
+
+    lv_obj_t* label = lv_label_create(disc);
+    lv_label_set_text(label, "Tap to\npair");
+    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_font(label, &lv_font_montserrat_28, 0);
+    lv_obj_set_style_text_color(label, lv_color_white(), 0);
+    lv_obj_center(label);
+
+    lv_obj_t* hint = lv_label_create(ov);
+    lv_label_set_text(hint, "Swipe to hide");
+    lv_obj_set_style_text_color(hint, lv_color_hex(0x9A9A9A), 0);
+    lv_obj_align(hint, LV_ALIGN_CENTER, 0, kPairDisc / 2 + 36);
+}
+
+void PetUi::PairPromptCb(lv_event_t* e) {
+    auto* ui = static_cast<PetUi*>(lv_event_get_user_data(e));
+    if (!ui->pair_prompt_) return;
+    lv_indev_t* indev = lv_indev_active();
+    if (lv_event_get_code(e) == LV_EVENT_PRESSED) {
+        ui->pair_pressed_us_ = esp_timer_get_time();
+        return;
+    }
+    if (lv_event_get_code(e) == LV_EVENT_GESTURE) {
+        if (indev) lv_indev_wait_release(indev);
+        auto dismiss = ui->pair_dismiss_;
+        ui->ShowPairPrompt(false);
+        if (dismiss) dismiss();
+        return;
+    }
+    if (!indev) return;
+    lv_point_t p;
+    lv_indev_get_point(indev, &p);
+    lv_area_t a;
+    lv_obj_get_coords(ui->pair_prompt_, &a);
+    int dx = p.x - (a.x1 + a.x2) / 2;
+    int dy = p.y - (a.y1 + a.y2) / 2;
+    int reach = kPairDisc / 2 + std::max(ui->width_, ui->height_) / 10;
+    if (dx * dx + dy * dy > reach * reach) return;  // outside the disc: nothing
+    auto confirm = ui->pair_confirm_;
+    if (confirm && ui->pair_pressed_us_) confirm(ui->pair_pressed_us_);
 }
 
 }  // namespace pet

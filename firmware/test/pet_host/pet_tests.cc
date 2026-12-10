@@ -14,6 +14,13 @@
 #include "tictactoe.h"
 #include "touch_gesture.h"
 
+#include <cstring>
+
+#include "muse_pairing_vectors.h"
+extern "C" {
+#include "pairing_transcript.h"  // verbatim Muse C header, no C++ guards
+}
+
 using namespace pet;
 
 static int g_failures = 0;
@@ -301,7 +308,35 @@ static void TestPomodoro() {
     CHECK(p.focus_min() == 50 && p.round() == 1 && p.RemainingMs(0) == 50u * 60000);
 }
 
+// The Muse Link setup v5 transcript (signed and bound into the session keys) must
+// match the SDK's published vectors byte for byte, or the app rejects the pairing.
+static void TestMusePairingVectors() {
+    for (const auto& v : kMusePairingVectors) {
+        pairing_transcript_fields_t f = {};
+        f.device_id = v.device_id;
+        f.node_id = v.node_id;
+        f.mac = v.mac;
+        f.firmware_version = v.firmware_version;
+        f.mobile_pub = v.mobile_pub;
+        f.device_pub = v.device_pub;
+        f.mobile_nonce = v.mobile_nonce;
+        f.device_nonce = v.device_nonce;
+        char* t = pairing_transcript_build(v.community, v.epoch, v.policy, &f);
+        CHECK(t != nullptr);
+        if (t) {
+            if (std::strcmp(t, v.transcript) != 0) std::printf("  vector %s: transcript differs\n", v.name);
+            CHECK(std::strcmp(t, v.transcript) == 0);
+            std::free(t);
+        }
+        // An official (non-community) pairing needs a positive epoch; a community one 0.
+        CHECK(pairing_transcript_build(v.community, v.community ? 1 : 0, v.policy, &f) == nullptr);
+        CHECK(pairing_transcript_build(v.community, v.epoch, "unknown_policy", &f) == nullptr);
+    }
+    CHECK(sizeof(kMusePairingVectors) / sizeof(kMusePairingVectors[0]) == 5);
+}
+
 int main() {
+    TestMusePairingVectors();
     TestPomodoro();
     TestTimerClock();
     TestAlarm();

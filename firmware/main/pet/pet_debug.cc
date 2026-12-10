@@ -6,6 +6,8 @@
 //   screen <name>      -> open a UI screen (eyes, menu, dice, coin, ttt, clock)
 //   status             -> print mood/sensor status JSON
 //   muse token <t>     -> store the Muse SDK token (never echoed); muse status / muse forget-token
+//   muse pair | muse confirm | muse forget -> Muse BLE pairing: advertise, confirm the prompt
+//                         (bench: physical access), erase the Muse credentials
 #include "pet_debug.h"
 
 #include <driver/usb_serial_jtag.h>
@@ -27,6 +29,7 @@
 #include "pet_controller.h"
 #include "pet_display.h"
 #if CONFIG_PET_MUSE
+#include "muse/muse_pairing.h"
 #include "muse/muse_store.h"
 #endif
 
@@ -91,7 +94,8 @@ void PrintScan() {
 }
 
 #if CONFIG_PET_MUSE
-// "muse token <t>" | "muse status" | "muse forget-token". The token is never printed.
+// "muse token <t>" | "muse status" | "muse forget-token" | "muse pair" | "muse confirm" |
+// "muse forget". No secret is ever printed.
 void HandleMuse(const std::string& a) {
     size_t sp = a.find(' ');
     std::string sub = a.substr(0, sp);
@@ -103,8 +107,18 @@ void HandleMuse(const std::string& a) {
         printf("MUSE token %s\n", muse::ClearSdkToken() ? "cleared" : "clear failed");
     } else if (sub == "status") {
         printf("MUSE token: %s\n", muse::Fingerprint(muse::SdkToken()).c_str());
+        printf("MUSE %s\n", muse::StatusLine().c_str());
+    } else if (sub == "pair") {
+        muse::StartPairing();
+        printf("MUSE %s\n", muse::StatusLine().c_str());
+    } else if (sub == "confirm") {
+        printf("MUSE confirm %s\n", muse::ConfirmPress() ? "ok" : "nothing to confirm");
+    } else if (sub == "forget") {
+        muse::Forget();
+        printf("MUSE %s\n", muse::StatusLine().c_str());
     } else {
-        printf("usage: muse token <mgst_...> | muse status | muse forget-token\n");
+        printf("usage: muse token <mgst_...> | muse status | muse forget-token | muse pair | muse confirm | "
+               "muse forget\n");
     }
 }
 #endif
