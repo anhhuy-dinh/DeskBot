@@ -5,7 +5,6 @@
 
 namespace pet {
 namespace {
-constexpr uint32_t kTapMaxMs = 350;
 constexpr int kTapMaxDisp = 25;
 constexpr uint32_t kLongPressMs = 700;
 constexpr int kLongPressMaxDisp = 30;

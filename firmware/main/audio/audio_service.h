@@ -151,8 +151,15 @@ public:
     // DeskBot hook: reads `samples` of 16 kHz mono mic audio (the mic channel, before the
     // AFE) on the calling task, for the pet's Muse voice notes. Returns false while
     // xiaozhi's own input path (wake word, voice processing, audio testing) is running, or
-    // on a read error. The codec input powers down again 15 s after the last read.
+    // on a read error. The input stays on until ReleaseMic() (or xiaozhi's 15 s idle
+    // timer, if the reader never releases it).
     bool ReadMicPcm(std::vector<int16_t>& mono, int samples);
+    // DeskBot hook: the ReadMicPcm reader is done; the codec input powers down now. Race-free:
+    // the power-down runs on the audio input task, as xiaozhi's idle timer does it (the same
+    // AS_EVENT_AUDIO_INPUT_STOP_REQUEST), and that task's check-and-disable and every
+    // ReadMicPcm call (which may enable the input) hold mic_mutex_, so the input is never
+    // disabled under a read, nor while a reader holds it (mic_open_). Output is untouched.
+    void ReleaseMic();
     bool ReadAudioData(std::vector<int16_t>& data, int sample_rate, int samples);
     void ResetDecoder();
     void SetModelsList(srmodel_list_t* models_list);
@@ -215,6 +222,9 @@ private:
 #endif
     std::atomic<bool> service_stopped_{true};
     std::atomic<bool> audio_input_need_warmup_{false};
+    // DeskBot: ReadMicPcm's reader holds the input (see ReleaseMic).
+    std::mutex mic_mutex_;
+    bool mic_open_ = false;  // under mic_mutex_
 
     esp_timer_handle_t audio_power_timer_ = nullptr;
     std::chrono::steady_clock::time_point last_input_time_;

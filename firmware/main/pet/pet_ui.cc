@@ -323,6 +323,9 @@ void PetUi::BuildMenu() {
     sleep_btn_label_ = lv_obj_get_child(AddButton(menu_, "Sleep", [](lv_event_t* e) {
         From(e)->ctl_->CycleSleepMinutes();
     }), 0);
+    nap_btn_label_ = lv_obj_get_child(AddButton(menu_, "Wake", [](lv_event_t* e) {
+        From(e)->ctl_->CycleNapMinutes();
+    }), 0);
     AddButton(menu_, "Set time", [](lv_event_t* e) { From(e)->Show(Screen::SetTime); });
     alarm_btn_label_ = lv_obj_get_child(AddButton(menu_, "Alarm", [](lv_event_t* e) {
         From(e)->Show(Screen::AlarmSet);
@@ -360,6 +363,9 @@ void PetUi::RefreshMenu() {
     lv_label_set_text(mouth_btn_label_, s.mouth ? "Mouth: on" : "Mouth: off");
     snprintf(buf, sizeof(buf), "Sleep after: %d min", s.sleep_minutes);
     lv_label_set_text(sleep_btn_label_, buf);
+    if (s.nap_minutes > 0) snprintf(buf, sizeof(buf), "Wake after: %d min", s.nap_minutes);
+    else snprintf(buf, sizeof(buf), "Wake after: never");
+    lv_label_set_text(nap_btn_label_, buf);
     if (s.alarm_on) snprintf(buf, sizeof(buf), LV_SYMBOL_BELL " Alarm: %02d:%02d", s.alarm_hour, s.alarm_minute);
     else snprintf(buf, sizeof(buf), LV_SYMBOL_BELL " Alarm: off");
     lv_label_set_text(alarm_btn_label_, buf);

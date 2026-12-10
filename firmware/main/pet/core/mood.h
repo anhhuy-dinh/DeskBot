@@ -38,10 +38,17 @@ struct Reaction {
     Sound sound = Sound::None;
 };
 
+// True when hour (0-23) is inside the night window [start, end), which may wrap past
+// midnight (22 to 7). start == end means no night.
+bool IsNightHour(int hour, int start, int end);
+
 struct MoodConfig {
     uint32_t bored_ms = 60 * 1000;
     uint32_t sleepy_ms = 120 * 1000;
     uint32_t sleep_ms = 180 * 1000;
+    // How long a nap lasts before the pet wakes by itself and the idle cycle
+    // (bored, sleepy, asleep) starts over. 0: sleeps until touched.
+    uint32_t nap_ms = 0;
 };
 
 class Mood {
@@ -56,11 +63,15 @@ public:
     bool Asleep(uint32_t now_ms) const;
 
     void SetBatteryLow(bool low) { battery_low_ = low; }
+    // Off at night: then it sleeps until touched even with a nap length set.
+    void SetNapsAllowed(bool allowed) { naps_allowed_ = allowed; }
     float happiness() const { return happiness_; }
     uint32_t idle_ms(uint32_t now_ms) const { return now_ms - last_interaction_ms_; }
 
 private:
     void Touch(uint32_t now_ms) { last_interaction_ms_ = now_ms; }
+    // Idle time within the current awake+nap cycle (plain idle time without naps).
+    uint32_t CycleIdle(uint32_t now_ms) const;
     void AddHappiness(float d);
 
     MoodConfig cfg_;
@@ -68,6 +79,7 @@ private:
     uint32_t last_interaction_ms_ = 0;
     uint32_t last_tick_ms_ = 0;
     bool battery_low_ = false;
+    bool naps_allowed_ = true;
     bool upside_down_ = false;
 
     // annoyance tracking

@@ -92,9 +92,14 @@ void StartChat() {
     }
     // Only a running session counts as started: before that its queues and turn state
     // may not exist, and the voice calls would hit NULL handles.
+    // A failed start frees what it made, so the next call tries again (a talk turn retries).
     muse_hatch_start();
     if (!muse_hatch_running()) {
-        ESP_LOGE(TAG, "chat session failed to start");
+        static unsigned failures = 0;  // under start_mutex
+        ++failures;
+        if ((failures & (failures - 1)) == 0) {  // 1st, 2nd, 4th, 8th...: no log flood
+            ESP_LOGE(TAG, "chat session failed to start (%u tries)", failures);
+        }
         return;
     }
     g_started = true;

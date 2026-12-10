@@ -51,6 +51,8 @@ small{color:var(--m)}
 <div class="row"><span>Volume</span><input type="range" id="volume" min="0" max="100"></div>
 <div class="row"><span>Sounds</span><input type="checkbox" id="sound"></div>
 <div class="row"><span>Sleep after (min)</span><input type="range" id="sleep_minutes" min="1" max="30"></div>
+<div class="row"><span>Wake after nap (min, 0 = never)</span><input type="range" id="nap_minutes" min="0" max="120"></div>
+<div class="row"><span>Night (no nap wake-ups)</span><span><input type="number" id="night_start" min="0" max="23" style="width:3.5em"> to <input type="number" id="night_end" min="0" max="23" style="width:3.5em"> h</span></div>
 <div class="row"><span>Screen rotation</span><select id="rotation"><option value="0">0°</option><option value="90">90° ↻</option><option value="180">180°</option><option value="270">270° ↻</option></select></div>
 <div class="row"><span>Name</span><input type="text" id="nm" maxlength="24" style="width:55%"></div>
 </section>
@@ -70,7 +72,7 @@ function show(s){
  $('s_batt').textContent=(s.battery<0?'–':s.battery+'%')+(s.charging?' ⚡':'');$('s_idle').textContent=s.idle_s+' s';
  $('s_sd').textContent=s.sd?(s.sd_free_mb!=null?(s.sd_free_mb/1024).toFixed(1)+' of '+(s.sd_total_mb/1024).toFixed(1)+' GB free':'yes'):'no';
  if(!editing){$('brightness').value=s.brightness;$('volume').value=s.volume;$('sound').checked=s.sound;
-  $('sleep_minutes').value=s.sleep_minutes;$('rotation').value=s.rotation;$('theme').value=s.theme;if(document.activeElement!==$('nm'))$('nm').value=s.name;}
+  $('sleep_minutes').value=s.sleep_minutes;$('nap_minutes').value=s.nap_minutes;$('night_start').value=s.night_start;$('night_end').value=s.night_end;$('rotation').value=s.rotation;$('theme').value=s.theme;if(document.activeElement!==$('nm'))$('nm').value=s.name;}
  $('clk').textContent=s.time>1.6e9?new Date(s.time*1000).toLocaleString():'not set';
 }
 function poll(){fetch('/api/status').then(r=>r.json()).then(show).catch(()=>{$('mood').textContent='offline?'})}
@@ -80,7 +82,7 @@ document.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>post('/api/action
 document.querySelectorAll('[data-ev]').forEach(b=>b.onclick=()=>post('/api/action',{event:b.dataset.ev}));
 document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>post('/api/action',{screen:b.dataset.s}));
 $('theme').onchange=e=>post('/api/settings',{theme:e.target.value});
-for(const k of ['brightness','volume','sleep_minutes']){const el=$(k);el.oninput=()=>editing=true;
+for(const k of ['brightness','volume','sleep_minutes','nap_minutes','night_start','night_end']){const el=$(k);el.oninput=()=>editing=true;
  el.onchange=()=>{editing=false;post('/api/settings',{[k]:+el.value}).then(s=>s&&show(s))}}
 $('rotation').onchange=e=>post('/api/settings',{rotation:+e.target.value});
 $('sound').onchange=e=>post('/api/settings',{sound:e.target.checked});

@@ -22,7 +22,8 @@
  * transcript is logged as its byte count only ("heard: N bytes"), never its
  * words; muse_hatch_running() says whether muse_hatch_start() started the task; the
  * task loop waits at least one tick (at DeskBot's 100 Hz tick a 2 ms wait was
- * 0 ticks, so a voice turn spun the core and starved the mic task).
+ * 0 ticks, so a voice turn spun the core and starved the mic task); a failed
+ * muse_hatch_start() frees what it made and clears s_cmds, so it can be retried.
  * See components/MUSE_NOTICE.md.
  */
 
@@ -3531,10 +3532,12 @@ extern "C" void muse_hatch_start(void)
      * started and every turn was silently dropped. Fall back to internal RAM
      * on parts without usable PSRAM. */
     s_cmds = xQueueCreateWithCaps(16, sizeof(cmd_t), MALLOC_CAP_SPIRAM);
+    bool cmds_caps = s_cmds != nullptr;   /* DeskBot: how to free it if the start fails */
     if (!s_cmds) {
         s_cmds = xQueueCreate(16, sizeof(cmd_t));
     }
     s_events = xQueueCreateWithCaps(16, sizeof(ev_t), MALLOC_CAP_SPIRAM);
+    bool events_caps = s_events != nullptr;
     if (!s_events) {
         s_events = xQueueCreate(16, sizeof(ev_t));
     }
@@ -3585,6 +3588,40 @@ extern "C" void muse_hatch_start(void)
             heap_caps_free(s.line);
             s.line = nullptr;
         }
+        /* DeskBot: free the rest and clear s_cmds, so a later call can try again
+         * (s_cmds left set made every later start return at once). */
+        if (s_cmds) {
+            cmds_caps ? vQueueDeleteWithCaps(s_cmds) : vQueueDelete(s_cmds);
+            s_cmds = nullptr;
+        }
+        if (s_events) {
+            events_caps ? vQueueDeleteWithCaps(s_events) : vQueueDelete(s_events);
+            s_events = nullptr;
+        }
+        if (s_in) {
+            vStreamBufferDeleteWithCaps(s_in);
+            s_in = nullptr;
+        }
+        if (s_out) {
+            vStreamBufferDeleteWithCaps(s_out);
+            s_out = nullptr;
+        }
+        heap_caps_free(s_turn.chunk);
+#if MUSE_CHAT_MP3
+        heap_caps_free(s_turn.mp3);
+        heap_caps_free(s_pcm);
+        heap_caps_free(s_pcm16);
+        s_pcm = nullptr;
+        s_pcm16 = nullptr;
+#endif
+        heap_caps_free(s_turn.note);
+        heap_caps_free(s_turn.texts);
+        s_turn_mem->~turn_t();
+        s_pending_mem->~pending_t();
+        heap_caps_free(s_turn_mem);
+        heap_caps_free(s_pending_mem);
+        s_turn_mem = nullptr;
+        s_pending_mem = nullptr;
         return;
     }
     s_running = true;

@@ -63,7 +63,7 @@ out by their (unset) Kconfig options, as on the Voice PE.
 | --- | --- | --- |
 | `main/pet/muse/vm_api.{c,h}` | `esp32/main/` | None. |
 | `main/pet/muse/vm_connect.h` | `esp32/main/` | None. |
-| `main/pet/muse/chat/muse_chat_session.cpp` | `esp32/components/muse/` | No MP3 decoder: `MUSE_CHAT_MP3` (0) leaves out `minimp3.h`, the decoder state, `decode()`'s MP3 half, the 128 KB MP3 and PCM buffers and the MP3 self-test (nothing opens a TTS stream: `start_tts` paces replies silently in the reference too). `s_turn`/`s_pending` are allocated in PSRAM by `muse_hatch_start()` and reached through `#define`s with their old names (DeskBot keeps `.bss` internal, so `EXT_RAM_BSS_ATTR` would not move them). The session task runs on core 1 at priority 3, not core 0 at 5: there it starved DeskBot's main loop, whose AXP2101 I2C read then timed out and aborted (keep this when re-porting). A refused WebSocket upgrade logs the edge's `Proxy-Status` header (response headers only, capped at 400 bytes). Privacy: the transcript log line (`heard: "..."`) logs only its byte count (`heard: N bytes`), never the words. Adds `muse_hatch_running()` (true once `muse_hatch_start()` has started the task), so DeskBot's `StartChat()` only counts the session as started when it really runs. Everything else unchanged. |
+| `main/pet/muse/chat/muse_chat_session.cpp` | `esp32/components/muse/` | No MP3 decoder: `MUSE_CHAT_MP3` (0) leaves out `minimp3.h`, the decoder state, `decode()`'s MP3 half, the 128 KB MP3 and PCM buffers and the MP3 self-test (nothing opens a TTS stream: `start_tts` paces replies silently in the reference too). `s_turn`/`s_pending` are allocated in PSRAM by `muse_hatch_start()` and reached through `#define`s with their old names (DeskBot keeps `.bss` internal, so `EXT_RAM_BSS_ATTR` would not move them). The session task runs on core 1 at priority 3, not core 0 at 5: there it starved DeskBot's main loop, whose AXP2101 I2C read then timed out and aborted (keep this when re-porting). A refused WebSocket upgrade logs the edge's `Proxy-Status` header (response headers only, capped at 400 bytes). Privacy: the transcript log line (`heard: "..."`) logs only its byte count (`heard: N bytes`), never the words. Adds `muse_hatch_running()` (true once `muse_hatch_start()` has started the task), so DeskBot's `StartChat()` only counts the session as started when it really runs. A failed `muse_hatch_start()` frees what it allocated (queues, stream buffers, turn state, PSRAM buffers) and clears `s_cmds`, so a later call can retry (it used to return at once forever). Everything else unchanged. |
 | `main/pet/muse/chat/muse_chat_text.c` | `esp32/components/muse/` | `muse_hatch_console()` first hands the event to `muse_chat_console_event()` (DeskBot's reply callback). |
 | `main/pet/muse/chat/muse_chat_priv.h` | `esp32/components/muse/` | Declares `muse_chat_console_event()`. |
 | `main/pet/muse/chat/muse_chat.c` | `esp32/components/muse/` | None. |
@@ -95,9 +95,11 @@ DeskBot glue, derived from the SDK and carrying its Apache-2.0 header with a
   `record`, `reply`) for the pet: a double tap on the face (or `muse talk`)
   records 16 kHz mono from the mic (`AudioService::ReadMicPcm`, a DeskBot hook)
   until an energy endpoint (`core/voice_endpoint`: 1.2 s of quiet after speech,
-  20 s cap, 6 s with no speech), a tap ends it (a tap in the first 0.5 s
-  cancels); the reply's caption pages are shown at reading pace and the whole
-  reply text is logged. Its task (6 KB stack) and buffers are in PSRAM, core 1,
+  20 s cap, 6 s with no speech), a tap ends it (a tap before 0.5 s of recorded
+  audio cancels); the mic input is released (`AudioService::ReleaseMic`) as soon
+  as the note ends; the reply's caption pages are shown at reading pace (the
+  pacing clock restarts whenever the reply stream runs dry between messages) and
+  the whole reply text is logged. Its task (6 KB stack) and buffers are in PSRAM, core 1,
   priority 2. What the user said is never logged or shown.
 - `muse_account.{h,cc}`: `esp32/main/app.c`'s device-token upkeep
   (`ensure_access_token_ready`, `fetch_vms_with_refresh`), VM choice and

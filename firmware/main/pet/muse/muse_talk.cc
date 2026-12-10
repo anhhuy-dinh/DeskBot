@@ -48,7 +48,9 @@ namespace {
 constexpr int kRate = 16000;
 constexpr int kFrame = 320;                 // 20 ms
 constexpr int kWarmupFrames = 6;            // ~120 ms after the codec opens: dropped
-constexpr size_t kMinTapNote = kRate / 2;   // a note ended by a tap is sent from 0.5 s
+// A note ended by a tap is sent from 0.5 s of recorded audio; a shorter one is a cancel.
+// The pet's tap window (ListeningMs) counts on the same clock: from the first frame sent.
+constexpr size_t kMinTapNote = kRate / 2;
 constexpr int64_t kTurnTimeoutUs = 180 * 1000000LL;
 constexpr size_t kReplyLogMax = 4096;
 constexpr size_t kTextMax = 192;
@@ -180,6 +182,7 @@ NoteEnd Record(size_t* samples) {
         }
         if (mic.empty()) continue;
         VoiceAudio(mic.data(), mic.size());
+        if (*samples == 0) g_listen_us = NowUs();  // the note starts with its first frame
         *samples += mic.size();
         VoiceEndpointResult r = ep.Feed(mic.data(), mic.size());
         if (r == VoiceEndpointResult::SpeechEnded) end = NoteEnd::kSpeechEnded;
@@ -254,6 +257,11 @@ void Reply() {
             played += n;
         } else if (done && want) {
             break;  // all of it read
+        } else if (want && play_t0) {
+            // The stream ran dry (the session paces each message once it is finished):
+            // restart the clock at what was played, or the wait for the next message
+            // becomes debt that rushes its first caption pages past.
+            play_t0 = NowUs() - static_cast<int64_t>(played) * 1000000 / kRate;
         }
         if (VoiceCaption(played, w.caption, sizeof(w.caption)) && w.caption[0]) {
             char shown[kTextMax];
@@ -295,10 +303,11 @@ void RunTurn() {
         Fail("Muse isn't connected");
         return;
     }
-    g_listen_us = NowUs();
     size_t samples = 0;
     NoteEnd end = Record(&samples);
     g_listen_us = 0;
+    // The mic's job is done: power its input down now, not 15 s later.
+    audio.ReleaseMic();
     switch (end) {
         case NoteEnd::kCancelled:
             VoiceCancel();
@@ -313,9 +322,10 @@ void RunTurn() {
             Fail("I didn't hear anything");
             return;
         case NoteEnd::kTap:
-            if (samples < kMinTapNote) {
+            if (samples < kMinTapNote) {  // a tap before 0.5 s of audio cancels
+                ESP_LOGI(TAG, "note under 0.5 s ended by a tap: cancelled");
                 VoiceCancel();
-                Fail("Too short");
+                SetState(State::kIdle);
                 return;
             }
             break;

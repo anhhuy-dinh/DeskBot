@@ -31,6 +31,7 @@ public:
     uint32_t HeldStillMs(uint32_t now_ms) const;
     static constexpr uint32_t kHoldMs = 5000;
     static constexpr uint32_t kDoubleTapMs = 350;
+    static constexpr uint32_t kTapMaxMs = 350;  // a tap's longest press
     static constexpr int kDoubleTapDist = 60;  // px, |dx| + |dy| between the taps
 
     bool pressed() const { return pressed_; }

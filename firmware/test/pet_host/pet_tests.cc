@@ -218,6 +218,48 @@ static void TestMood() {
     CHECK(m.BaseExpression(401500) != Expression::Scared);
 }
 
+static void TestNap() {
+    // With a nap length the pet wakes by itself and the idle cycle starts over.
+    MoodConfig cfg;
+    cfg.nap_ms = 5 * 60 * 1000;
+    Mood m(cfg);
+    uint32_t t0 = 1000;
+    m.OnStimulus(Stimulus::Tap, t0);
+    CHECK(m.Asleep(t0 + cfg.sleep_ms));
+    CHECK(m.Asleep(t0 + cfg.sleep_ms + cfg.nap_ms - 1));
+    uint32_t woke = t0 + cfg.sleep_ms + cfg.nap_ms;
+    CHECK(!m.Asleep(woke));
+    CHECK(m.BaseExpression(woke) != Expression::Asleep);
+    CHECK(m.BaseExpression(woke + cfg.bored_ms) == Expression::Bored);
+    CHECK(m.BaseExpression(woke + cfg.sleepy_ms) == Expression::Sleepy);
+    CHECK(m.Asleep(woke + cfg.sleep_ms));                    // falls asleep again
+    CHECK(!m.Asleep(woke + cfg.sleep_ms + cfg.nap_ms));      // and wakes again
+    // A tap while napping still wakes it with a surprise.
+    Reaction r = m.OnStimulus(Stimulus::Tap, woke + cfg.sleep_ms + 10);
+    CHECK(r.valid && r.expr == Expression::Surprised);
+    // Without a nap length (0) it sleeps until touched, as before.
+    MoodConfig forever;
+    forever.nap_ms = 0;
+    Mood f(forever);
+    f.OnStimulus(Stimulus::Tap, t0);
+    CHECK(f.Asleep(t0 + forever.sleep_ms + 10u * 60 * 60 * 1000));
+
+    // At night naps are off: it sleeps until touched, and wakes by itself again in the day.
+    Mood n(cfg);
+    n.OnStimulus(Stimulus::Tap, t0);
+    n.SetNapsAllowed(false);
+    CHECK(n.Asleep(woke));
+    CHECK(n.Asleep(woke + 3u * 60 * 60 * 1000));
+    n.SetNapsAllowed(true);
+    CHECK(!n.Asleep(woke));
+
+    // Night hours, wrapping past midnight, and an empty window when start == end.
+    CHECK(IsNightHour(23, 22, 7) && IsNightHour(0, 22, 7) && IsNightHour(6, 22, 7));
+    CHECK(!IsNightHour(7, 22, 7) && !IsNightHour(12, 22, 7) && !IsNightHour(21, 22, 7));
+    CHECK(IsNightHour(2, 1, 5) && !IsNightHour(5, 1, 5) && !IsNightHour(0, 1, 5));
+    CHECK(!IsNightHour(3, 0, 0));
+}
+
 static void TestSfx() {
     // Every sound renders, stays inside 16-bit range without hard clipping, and is short.
     for (int i = 1; i <= static_cast<int>(Sound::Alarm); ++i) {
@@ -543,6 +585,7 @@ int main() {
     TestVoiceEndpoint();
     TestMotionDetector();
     TestMood();
+    TestNap();
     if (g_failures) {
         std::printf("%d check(s) failed\n", g_failures);
         return 1;

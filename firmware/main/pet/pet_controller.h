@@ -51,6 +51,9 @@ struct PetSettings {
     int volume = 60;
     bool sound = true;
     int sleep_minutes = 3;  // idle minutes until asleep (bored/sleepy at 1/3 and 2/3)
+    int nap_minutes = 5;    // minutes asleep before waking by itself; 0: sleeps until touched
+    int night_start = 22;   // night hours [start, end): no nap wake-ups, sleeps until touched
+    int night_end = 7;
     int rotation = 90;      // clockwise screen rotation; 90 suits the standard desk case
     bool mouth = true;      // draw a mouth under the eyes
     bool alarm_on = false;
@@ -81,6 +84,8 @@ public:
     void ToggleSound() { SetSound(!settings_.sound); }
     void SetName(const std::string& name);
     void SetSleepMinutes(int minutes);
+    void SetNapMinutes(int minutes);
+    void SetNightHours(int start, int end);
     void SetRotation(int degrees_cw);
     void CycleRotation() { SetRotation(settings_.rotation + 90); }
     void SetTime(int64_t epoch_s, int tz_offset_min);
@@ -89,6 +94,7 @@ public:
     void SetMouth(bool on);
     void ToggleMouth() { SetMouth(!settings().mouth); }
     void CycleSleepMinutes();
+    void CycleNapMinutes();
     void SetAlarm(bool on, int hour, int minute);
     // From the ringing screen (LVGL context).
     void StopAlarm();
@@ -120,7 +126,13 @@ public:
     void RequestMuse(MuseRequest r) { muse_request_ = static_cast<int>(r); }
     bool MusePaired() const;
     // Talk to Muse (a double tap on the face, or `muse talk` / `muse talk stop`): any task.
-    void RequestTalk(bool start) { talk_request_ = start ? 1 : 2; }
+    // A start's outcome shows in TalkStartOutcome() once the pet task has tried it.
+    enum class TalkStart : int { Pending = -1, Started, Busy, NotConnected, NoMemory, NotPaired };
+    void RequestTalk(bool start) {
+        if (start) talk_outcome_ = static_cast<int>(TalkStart::Pending);
+        talk_request_ = start ? 1 : 2;
+    }
+    TalkStart TalkStartOutcome() const { return static_cast<TalkStart>(talk_outcome_.load()); }
 private:
     enum class MsgKind : uint8_t { Gesture, Stimulus, Motion, Expression, Screen, Button, Sound, WifiConfig };
     struct Msg {
@@ -136,7 +148,7 @@ private:
     void HandleMsg(const Msg& m, uint32_t now);
     void PlaySoundNow(Sound s);
     static void SfxTaskEntry(void* arg);
-    void IdleQuirks(Expression base, bool asleep, uint32_t now);
+    void IdleQuirks(Expression base, bool asleep, bool napped, uint32_t now);
     void CheckAlarm(uint32_t now);
     void EnterWifiConfigNow();
     void HandleGesture(TouchGesture g, uint32_t now);
@@ -149,7 +161,7 @@ private:
     void ApplyTheme(const EyeTheme& t);
     void InstallTouchHandler();
     static void TouchEventCb(lv_event_t* e);
-    MoodConfig MoodConfigFor(int sleep_minutes) const;
+    MoodConfig MoodConfigFor(int sleep_minutes, int nap_minutes) const;
     static uint32_t NowMs();
 
     PetHal hal_{};
@@ -178,8 +190,9 @@ private:
     // Talking to Muse (pet task only, but talk_request_). The talk task (muse_talk) runs
     // the turn; ServiceTalk mirrors its state on the face and the caption bubble.
     std::atomic<int> talk_request_{0};  // 1 start, 2 stop
-    void StartTalk(uint32_t now);
-    bool HandleTalkTap();               // true when the tap belonged to the turn
+    std::atomic<int> talk_outcome_{static_cast<int>(TalkStart::Pending)};  // the last start's
+    TalkStart StartTalk(uint32_t now, bool by_touch);
+    bool HandleTalkTap(uint32_t now);   // true when the tap belonged to the turn
     void ServiceTalk(uint32_t now);
     void TalkFace(uint32_t now);        // display lock held
     bool TalkActive() const;            // a turn runs or its bubble is up
@@ -189,6 +202,7 @@ private:
     uint32_t talk_bubble_until_ = 0;    // hide the bubble then (0: not timed)
     uint32_t talk_face_at_ = 0;         // re-hold the turn's face then
     bool talk_dismissed_ = false;       // a tap hid this turn's captions
+    uint32_t talk_tap_at_ = 0;          // when a tap last cancelled, ended or dismissed (0: none)
     uint32_t next_ring_sound_ = 0;
     // Guards settings_ and mood_, which the pet, LVGL, httpd and console tasks all touch.
     // Never take the display lock while holding it.

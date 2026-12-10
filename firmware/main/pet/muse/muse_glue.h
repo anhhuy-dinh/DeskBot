@@ -17,7 +17,7 @@
 namespace pet::muse {
 
 // Reads the pairing into RAM and starts the session task (once; later calls only
-// re-read the pairing, as ChatPairingChanged). The task connects when a turn
+// re-read the pairing, as ChatPairingChanged; after a failed start the next call retries). The task connects when a turn
 // needs it (Wi-Fi up, paired) and drops an idle connection after 10 minutes. Call from a task with an internal-RAM stack.
 void StartChat();
 // The pairing changed (paired, forgotten, revoked): re-read it into RAM and make a

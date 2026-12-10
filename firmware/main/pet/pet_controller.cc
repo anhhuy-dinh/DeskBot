@@ -1,6 +1,7 @@
 #include "pet_controller.h"
 
 #include <cJSON.h>
+#include <algorithm>
 #include <dirent.h>
 #include <driver/sdmmc_host.h>
 #include <esp_log.h>
@@ -70,8 +71,9 @@ PetSettings PetController::settings() const {
 
 uint32_t PetController::NowMs() { return static_cast<uint32_t>(esp_timer_get_time() / 1000); }
 
-MoodConfig PetController::MoodConfigFor(int sleep_minutes) const {
+MoodConfig PetController::MoodConfigFor(int sleep_minutes, int nap_minutes) const {
     MoodConfig c;
+    c.nap_ms = static_cast<uint32_t>(std::max(0, nap_minutes)) * 60000u;
     uint32_t sleep_ms = static_cast<uint32_t>(std::max(1, sleep_minutes)) * 60000u;
     c.sleep_ms = sleep_ms;
     c.sleepy_ms = sleep_ms * 2 / 3;
@@ -100,7 +102,7 @@ void PetController::Start(const PetHal& hal) {
 
     {
         std::lock_guard<std::mutex> g(state_mutex_);
-        mood_.SetConfig(MoodConfigFor(settings_.sleep_minutes));
+        mood_.SetConfig(MoodConfigFor(settings_.sleep_minutes, settings_.nap_minutes));
         mood_.OnStimulus(Stimulus::ButtonPoke, NowMs());  // start awake
     }
 
@@ -145,7 +147,10 @@ void PetController::LoadSettings() {
     settings_.name = s.GetString("name", settings_.name);
     settings_.theme = s.GetString("theme", settings_.theme);
     settings_.sound = s.GetBool("sound", settings_.sound);
-    settings_.sleep_minutes = s.GetInt("sleep_min", settings_.sleep_minutes);
+    settings_.sleep_minutes = std::clamp<int>(s.GetInt("sleep_min", settings_.sleep_minutes), 1, 120);
+    settings_.nap_minutes = std::clamp<int>(s.GetInt("nap_min", settings_.nap_minutes), 0, 120);
+    settings_.night_start = std::clamp<int>(s.GetInt("night_s", settings_.night_start), 0, 23);
+    settings_.night_end = std::clamp<int>(s.GetInt("night_e", settings_.night_end), 0, 23);
     settings_.rotation = s.GetInt("rotation", settings_.rotation);
     settings_.mouth = s.GetBool("mouth", settings_.mouth);
     settings_.alarm_on = s.GetBool("alarm_on", settings_.alarm_on);
@@ -312,9 +317,32 @@ void PetController::SetSleepMinutes(int minutes) {
     {
         std::lock_guard<std::mutex> g(state_mutex_);
         settings_.sleep_minutes = minutes;
-        mood_.SetConfig(MoodConfigFor(minutes));
+        mood_.SetConfig(MoodConfigFor(minutes, settings_.nap_minutes));
     }
     Settings(kSettingsNs, true).SetInt("sleep_min", minutes);
+}
+
+void PetController::SetNapMinutes(int minutes) {
+    minutes = std::max(0, std::min(120, minutes));
+    {
+        std::lock_guard<std::mutex> g(state_mutex_);
+        settings_.nap_minutes = minutes;
+        mood_.SetConfig(MoodConfigFor(settings_.sleep_minutes, minutes));
+    }
+    Settings(kSettingsNs, true).SetInt("nap_min", minutes);
+}
+
+void PetController::SetNightHours(int start, int end) {
+    start = std::clamp(start, 0, 23);
+    end = std::clamp(end, 0, 23);
+    {
+        std::lock_guard<std::mutex> g(state_mutex_);
+        settings_.night_start = start;
+        settings_.night_end = end;
+    }
+    Settings st(kSettingsNs, true);
+    st.SetInt("night_s", start);
+    st.SetInt("night_e", end);
 }
 
 void PetController::SetRotation(int degrees_cw) {
@@ -379,6 +407,22 @@ void PetController::CycleSleepMinutes() {
         }
     }
     SetSleepMinutes(next);
+    if (hal_.display) {
+        DisplayLockGuard lock(hal_.display);
+        ui_.RefreshMenu();
+    }
+}
+
+void PetController::CycleNapMinutes() {
+    static const int kOptions[] = {0, 1, 5, 10, 30, 60};  // 0: never
+    int cur = settings().nap_minutes, next = kOptions[0];
+    for (int o : kOptions) {
+        if (o > cur) {
+            next = o;
+            break;
+        }
+    }
+    SetNapMinutes(next);
     if (hal_.display) {
         DisplayLockGuard lock(hal_.display);
         ui_.RefreshMenu();
@@ -584,9 +628,17 @@ void PetController::ApplyStimulus(Stimulus s, uint32_t now) {
 void PetController::HandleGesture(TouchGesture g, uint32_t now) {
     switch (g) {
         case TouchGesture::Tap:
-            if (!HandleTalkTap()) ApplyStimulus(Stimulus::Tap, now);
+            if (!HandleTalkTap(now)) ApplyStimulus(Stimulus::Tap, now);
             break;
-        case TouchGesture::DoubleTap: StartTalk(now); break;
+        case TouchGesture::DoubleTap: {
+            // Its first tap came as a Tap: when that tap cancelled, ended or dismissed a
+            // turn, the double tap meant "stop", not "talk again".
+            constexpr uint32_t kWindowMs = TouchGestureTracker::kDoubleTapMs + TouchGestureTracker::kTapMaxMs;
+            bool after_talk_tap = talk_tap_at_ && now - talk_tap_at_ <= kWindowMs;
+            talk_tap_at_ = 0;
+            if (!after_talk_tap) StartTalk(now, true);
+            break;
+        }
         case TouchGesture::Pet: ApplyStimulus(Stimulus::Pet, now); break;
         case TouchGesture::LongPress: ApplyStimulus(Stimulus::LongPress, now); break;
         case TouchGesture::Hold: {  // held 5 s: settings
@@ -654,39 +706,49 @@ void PetController::WakeScreen() {
 #if CONFIG_PET_MUSE
 namespace {
 namespace talk = muse::talk;
-constexpr uint32_t kTalkCancelMs = 500;       // a tap this soon after listening starts cancels
+// A tap this soon after the note's first frame cancels (ListeningMs); muse_talk also
+// treats a tap-ended note under 0.5 s of audio as a cancel, so a tap never says "too short".
+constexpr uint32_t kTalkCancelMs = 500;
 constexpr uint32_t kTalkHintMs = 2500;        // "Muse isn't connected"
 constexpr uint32_t kTalkErrorMs = 3000;
 constexpr uint32_t kTalkReplyLingerMs = 4000; // the last caption page after the reply
 }  // namespace
 
-void PetController::StartTalk(uint32_t now) {
+PetController::TalkStart PetController::StartTalk(uint32_t now, bool by_touch) {
     if (!MusePaired()) {  // never set up: a double tap is just two taps
-        ApplyStimulus(Stimulus::Tap, now);
-        return;
+        ESP_LOGI(TAG, "Muse talk: not paired");
+        if (by_touch) ApplyStimulus(Stimulus::Tap, now);
+        return TalkStart::NotPaired;
     }
+    // The chat session failed to start earlier (StartChat frees it then): try again.
+    if (!muse::ChatStarted()) muse::StartChat();
     talk::StartResult r = talk::Start();
+    TalkStart out = r == talk::StartResult::kStarted  ? TalkStart::Started
+                    : r == talk::StartResult::kBusy   ? TalkStart::Busy
+                    : r == talk::StartResult::kNotReady ? TalkStart::NotConnected
+                                                        : TalkStart::NoMemory;
     ESP_LOGI(TAG, "Muse talk: %s",
-             r == talk::StartResult::kStarted   ? "started"
-             : r == talk::StartResult::kBusy    ? "busy"
-             : r == talk::StartResult::kNotReady ? "not connected"
-                                                 : "no task");
-    if (r == talk::StartResult::kBusy) return;
+             out == TalkStart::Started  ? "started"
+             : out == TalkStart::Busy   ? "busy"
+             : out == TalkStart::NotConnected ? "not connected"
+                                              : "no task (memory)");
+    if (out == TalkStart::Busy) return out;
     {
         std::lock_guard<std::mutex> g(state_mutex_);
         mood_.OnStimulus(Stimulus::ButtonPoke, now);  // talking counts as company
     }
     DisplayLockGuard lock(hal_.display);
     WakeScreen();
-    if (r != talk::StartResult::kStarted) {
+    if (out != TalkStart::Started) {
         talk_dismissed_ = false;
-        ui_.ShowTalkText("Muse isn't connected");
+        ui_.ShowTalkText(out == TalkStart::NoMemory ? "Can't start talking (memory)" : "Muse isn't connected");
         talk_bubble_until_ = now + kTalkHintMs;
         hal_.display->eyes().React(Expression::Confused, 1500);
     }
+    return out;
 }
 
-bool PetController::HandleTalkTap() {
+bool PetController::HandleTalkTap(uint32_t now) {
     if (!talk::Busy()) {
         if (talk_bubble_until_) {  // a tap clears a lingering reply or error
             DisplayLockGuard lock(hal_.display);
@@ -697,6 +759,7 @@ bool PetController::HandleTalkTap() {
     }
     switch (talk::GetState()) {
         case talk::State::kListening:
+            talk_tap_at_ = now;  // a double tap meant to stop must not start a new turn
             if (talk::ListeningMs() < kTalkCancelMs) {
                 ESP_LOGI(TAG, "Muse talk: cancelled by a tap");
                 talk::Cancel();
@@ -733,7 +796,7 @@ void PetController::TalkFace(uint32_t now) {
 
 void PetController::ServiceTalk(uint32_t now) {
     int req = talk_request_.exchange(0);
-    if (req == 1) StartTalk(now);
+    if (req == 1) talk_outcome_ = static_cast<int>(StartTalk(now, false));
     if (req == 2 && talk::Busy()) {
         if (talk::GetState() == talk::State::kListening) talk::Stop();
         else talk::Cancel();
@@ -786,9 +849,14 @@ void PetController::ServiceTalk(uint32_t now) {
     }
 }
 #else
-void PetController::StartTalk(uint32_t now) { ApplyStimulus(Stimulus::Tap, now); }
-bool PetController::HandleTalkTap() { return false; }
-void PetController::ServiceTalk(uint32_t) { talk_request_ = 0; }
+PetController::TalkStart PetController::StartTalk(uint32_t now, bool by_touch) {
+    if (by_touch) ApplyStimulus(Stimulus::Tap, now);
+    return TalkStart::NotPaired;
+}
+bool PetController::HandleTalkTap(uint32_t) { return false; }
+void PetController::ServiceTalk(uint32_t) {
+    if (talk_request_.exchange(0) == 1) talk_outcome_ = static_cast<int>(TalkStart::NotPaired);
+}
 void PetController::TalkFace(uint32_t) {}
 bool PetController::TalkActive() const { return false; }
 #endif
@@ -975,15 +1043,28 @@ void PetController::EverySecond(uint32_t now) {
     }
 
     bool asleep;
+    bool napped;
     Expression base;
     int brightness;
     {
         std::lock_guard<std::mutex> g(state_mutex_);
         mood_.Tick(now);
+        // No nap wake-ups at night (needs the clock; unset, naps stay on).
+        {
+            time_t tt = time(nullptr);
+            struct tm lt;
+            localtime_r(&tt, &lt);
+            bool night = lt.tm_year + 1900 >= 2025 &&
+                         IsNightHour(lt.tm_hour, settings_.night_start, settings_.night_end);
+            mood_.SetNapsAllowed(!night);
+        }
         if (have_battery) mood_.SetBatteryLow(!charging && level >= 0 && level < 15);
         asleep = mood_.Asleep(now);
         base = mood_.BaseExpression(now);
         brightness = settings_.brightness;
+        // Untouched for longer than the sleep time yet awake: it woke from a nap by itself.
+        napped = !asleep && settings_.nap_minutes > 0 &&
+                 mood_.idle_ms(now) >= static_cast<uint32_t>(settings_.sleep_minutes) * 60000u;
     }
 
     CheckAlarm(now);
@@ -1021,7 +1102,7 @@ void PetController::EverySecond(uint32_t now) {
     if (clock_running) asleep = false;
     bool talking = TalkActive();  // a Muse turn holds its own face and keeps the screen up
     if (talking) asleep = false;
-    if (ui_.current() == Screen::Eyes && !clock_running && !talking) IdleQuirks(base, asleep, now);
+    if (ui_.current() == Screen::Eyes && !clock_running && !talking) IdleQuirks(base, asleep, napped, now);
     if (asleep && !dimmed_ && ui_.current() == Screen::Eyes) {
         dimmed_ = true;
         if (hal_.backlight) hal_.backlight->SetBrightness(kSleepBrightness);
@@ -1033,11 +1114,14 @@ void PetController::EverySecond(uint32_t now) {
 
 // Small signs of life while nobody is playing: a yawn when getting sleepy and the odd
 // glance, smirk or giggle. Called with the display lock held; does not count as interaction.
-void PetController::IdleQuirks(Expression base, bool asleep, uint32_t now) {
+void PetController::IdleQuirks(Expression base, bool asleep, bool napped, uint32_t now) {
     auto& eyes = hal_.display->eyes();
-    if (base == Expression::Sleepy && last_base_ != Expression::Sleepy) {
+    if (napped && last_base_ == Expression::Asleep && base != Expression::Asleep) {
+        eyes.React(Expression::Yawn, 2600);  // waking from a nap by itself: a stretch and a yawn
+        if (!napped) PlaySfx(Sound::Yawn);
+    } else if (base == Expression::Sleepy && last_base_ != Expression::Sleepy) {
         eyes.React(Expression::Yawn, 2600);
-        PlaySfx(Sound::Yawn);
+        if (!napped) PlaySfx(Sound::Yawn);
     }
     last_base_ = base;
     if (asleep || base == Expression::Sleepy || eyes.current() != eyes.base()) return;
@@ -1064,7 +1148,7 @@ void PetController::IdleQuirks(Expression base, bool asleep, uint32_t now) {
     };
     const Quirk& q = kQuirks[esp_random() % (sizeof(kQuirks) / sizeof(kQuirks[0]))];
     eyes.React(q.e, 2200);
-    PlaySfx(q.s);
+    if (!napped) PlaySfx(q.s);  // after a nap it stays quiet until someone plays with it
 }
 
 // ------------------------------------------------------------------ status / debug
@@ -1110,6 +1194,9 @@ std::string PetController::StatusJson() {
     cJSON_AddNumberToObject(root, "volume", st.volume);
     cJSON_AddBoolToObject(root, "sound", st.sound);
     cJSON_AddNumberToObject(root, "sleep_minutes", st.sleep_minutes);
+    cJSON_AddNumberToObject(root, "nap_minutes", st.nap_minutes);
+    cJSON_AddNumberToObject(root, "night_start", st.night_start);
+    cJSON_AddNumberToObject(root, "night_end", st.night_end);
     cJSON_AddBoolToObject(root, "mouth", st.mouth);
     char alarm[8];
     snprintf(alarm, sizeof(alarm), "%02d:%02d", st.alarm_hour, st.alarm_minute);

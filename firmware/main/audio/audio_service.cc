@@ -265,7 +265,9 @@ void AudioService::AudioInputTask() {
             // enabled after the timer posted the stop request.
             bits = xEventGroupGetBits(event_group_);
             if ((bits & kAudioInputActiveBits) == 0) {
-                if (codec_->input_enabled()) {
+                // DeskBot: not while ReadMicPcm's reader holds the input (see ReleaseMic).
+                std::lock_guard<std::mutex> mic_lock(mic_mutex_);
+                if (!mic_open_ && codec_->input_enabled()) {
                     codec_->EnableInput(false);
                 }
                 // Do not process the stale active bits returned by waitBits().
@@ -791,6 +793,9 @@ void AudioService::PlaySound(const std::string_view& ogg) {
 
 bool AudioService::PlayPcm(std::vector<int16_t>&& pcm) {
     if (pcm.empty()) return true;
+    // DeskBot: the pet can react (and make a sound) before audio is up at boot, e.g. to
+    // how it is lying when the IMU starts. Drop the sound instead of using a null codec.
+    if (codec_ == nullptr || service_stopped_.load()) return false;
     const int rate = codec_->output_sample_rate();
     const size_t chunk = static_cast<size_t>(rate > 0 ? rate : 24000) * 60 / 1000;  // 60 ms
     for (size_t off = 0; off < pcm.size(); off += chunk) {
@@ -813,7 +818,13 @@ bool AudioService::ReadMicPcm(std::vector<int16_t>& mono, int samples) {
     constexpr EventBits_t kXiaozhiInput = AS_EVENT_AUDIO_TESTING_RUNNING | AS_EVENT_WAKE_WORD_RUNNING |
                                           AS_EVENT_AUDIO_PROCESSOR_RUNNING;
     if (service_stopped_.load() || (xEventGroupGetBits(event_group_) & kXiaozhiInput)) return false;
-    if (!ReadAudioData(mono, 16000, samples)) return false;
+    {
+        // Held across the read (and the enable inside it): the input task can't power the
+        // input down meanwhile (ReleaseMic).
+        std::lock_guard<std::mutex> lock(mic_mutex_);
+        mic_open_ = true;
+        if (!ReadAudioData(mono, 16000, samples)) return false;
+    }
     const int channels = codec_->input_channels();
     if (channels > 1) {  // channel 0 is the mic (the AFE's "M"), the rest the reference
         size_t frames = mono.size() / channels;
@@ -821,6 +832,16 @@ bool AudioService::ReadMicPcm(std::vector<int16_t>& mono, int samples) {
         mono.resize(frames);
     }
     return true;
+}
+
+void AudioService::ReleaseMic() {
+    {
+        std::lock_guard<std::mutex> lock(mic_mutex_);
+        if (!mic_open_) return;
+        mic_open_ = false;
+    }
+    // The input task disables the input (unless xiaozhi's own input path runs by then).
+    xEventGroupSetBits(event_group_, AS_EVENT_AUDIO_INPUT_STOP_REQUEST);
 }
 
 bool AudioService::IsIdle() {

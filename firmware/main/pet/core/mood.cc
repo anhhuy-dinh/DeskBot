@@ -127,11 +127,23 @@ void Mood::Tick(uint32_t now) {
     else happiness_ = std::min(target, happiness_ + step);
 }
 
-bool Mood::Asleep(uint32_t now) const { return idle_ms(now) >= cfg_.sleep_ms; }
+bool IsNightHour(int hour, int start, int end) {
+    if (start == end) return false;
+    if (start < end) return hour >= start && hour < end;
+    return hour >= start || hour < end;
+}
+
+uint32_t Mood::CycleIdle(uint32_t now) const {
+    uint32_t idle = idle_ms(now);
+    if (cfg_.nap_ms == 0 || !naps_allowed_) return idle;
+    return idle % (cfg_.sleep_ms + cfg_.nap_ms);
+}
+
+bool Mood::Asleep(uint32_t now) const { return CycleIdle(now) >= cfg_.sleep_ms; }
 
 Expression Mood::BaseExpression(uint32_t now) const {
     if (upside_down_) return Expression::Scared;
-    uint32_t idle = idle_ms(now);
+    uint32_t idle = CycleIdle(now);
     if (idle >= cfg_.sleep_ms) return Expression::Asleep;
     if (idle >= cfg_.sleepy_ms || battery_low_) return Expression::Sleepy;
     if (idle >= cfg_.bored_ms) return Expression::Bored;

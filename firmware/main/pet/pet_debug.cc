@@ -244,11 +244,25 @@ void HandleMuse(const std::string& a) {
     } else if (sub == "say") {
         Say(rest);
     } else if (sub == "talk") {
-        if (rest.empty() || rest == "stop") {
+        auto& pet = PetController::GetInstance();
+        if (rest.empty()) {
             // On the pet task, as the gesture: the face and the bubble follow the turn.
-            PetController::GetInstance().RequestTalk(rest.empty());
-            printf("MUSE talk: %s (chat %s)\n", rest.empty() ? "start requested" : "stop requested",
-                   muse::ChatReady() ? "ready" : "not ready");
+            using TalkStart = PetController::TalkStart;
+            pet.RequestTalk(true);
+            TalkStart r = TalkStart::Pending;
+            for (int i = 0; i < 50 && (r = pet.TalkStartOutcome()) == TalkStart::Pending; ++i) {
+                vTaskDelay(pdMS_TO_TICKS(20));
+            }
+            printf("MUSE talk: %s\n", r == TalkStart::Started        ? "started"
+                                     : r == TalkStart::Busy         ? "busy (a turn is running)"
+                                     : r == TalkStart::NotConnected ? "chat not ready (no Wi-Fi or not connected)"
+                                     : r == TalkStart::NoMemory     ? "can't start (no memory for the talk task)"
+                                     : r == TalkStart::NotPaired    ? "not paired"
+                                                                    : "requested (no answer yet)");
+        } else if (rest == "stop") {
+            bool busy = muse::talk::Busy();
+            if (busy) pet.RequestTalk(false);
+            printf("MUSE talk: %s\n", busy ? "stop requested" : "no turn to stop");
         } else {
             printf("MUSE talk: %s\n", muse::talk::StatusLine().c_str());
         }

@@ -119,6 +119,7 @@ private:
     lv_obj_t* rotate_btn_label_ = nullptr;
     lv_obj_t* mouth_btn_label_ = nullptr;
     lv_obj_t* sleep_btn_label_ = nullptr;
+    lv_obj_t* nap_btn_label_ = nullptr;
     lv_obj_t* alarm_btn_label_ = nullptr;
     lv_obj_t* muse_btn_label_ = nullptr;
     bool muse_forget_armed_ = false;  // a paired "Muse" button needs a second tap to forget

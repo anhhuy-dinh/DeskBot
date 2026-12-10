@@ -62,7 +62,9 @@ void Cancel();
 State GetState(uint32_t* version = nullptr);
 // The caption page on show (kReplying), or the error (kError). Empty otherwise.
 std::string Text();
-// How long the note has been recording (0 unless kListening).
+// How long the note has been recording, from its first frame sent (0 unless kListening,
+// and 0 during the mic's warm-up). A tap ends the note once it has 0.5 s of audio, and
+// cancels it before that: a tap that comes in under 500 ms here never sends.
 uint32_t ListeningMs();
 // True from Start() until the turn is over (listening through replying).
 bool Busy();

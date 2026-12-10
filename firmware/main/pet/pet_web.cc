@@ -87,6 +87,16 @@ esp_err_t Settings(httpd_req_t* req) {
     if (cJSON_IsNumber(v = cJSON_GetObjectItem(root, "volume"))) g_ctl->SetVolume(v->valueint, true);
     if (cJSON_IsBool(v = cJSON_GetObjectItem(root, "sound"))) g_ctl->SetSound(cJSON_IsTrue(v));
     if (cJSON_IsNumber(v = cJSON_GetObjectItem(root, "sleep_minutes"))) g_ctl->SetSleepMinutes(v->valueint);
+    if (cJSON_IsNumber(v = cJSON_GetObjectItem(root, "nap_minutes"))) g_ctl->SetNapMinutes(v->valueint);
+    {
+        cJSON* ns = cJSON_GetObjectItem(root, "night_start");
+        cJSON* ne = cJSON_GetObjectItem(root, "night_end");
+        if (cJSON_IsNumber(ns) || cJSON_IsNumber(ne)) {
+            auto cur = g_ctl->settings();
+            g_ctl->SetNightHours(cJSON_IsNumber(ns) ? ns->valueint : cur.night_start,
+                                 cJSON_IsNumber(ne) ? ne->valueint : cur.night_end);
+        }
+    }
     if (cJSON_IsNumber(v = cJSON_GetObjectItem(root, "rotation"))) g_ctl->SetRotation(v->valueint);
     std::string name = GetString(root, "name", 24);
     if (!name.empty()) g_ctl->SetName(name);
