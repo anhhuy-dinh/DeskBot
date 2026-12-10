@@ -118,6 +118,8 @@ void EyeRenderer::SetMouthEnabled(bool enabled) {
     }
 }
 
+void EyeRenderer::SetTalkLevel(float level) { talk_level_ = std::clamp(level, 0.0f, 1.0f); }
+
 lv_obj_t* EyeRenderer::root() const { return root_; }
 
 void EyeRenderer::SetBaseExpression(Expression e) {
@@ -324,6 +326,18 @@ void EyeRenderer::Tick() {
             break;
     }
 
+    // Speaking: the eyes lift and stretch a little on louder syllables, the head rocks
+    // gently while the speech goes on, and a pause after a phrase may bring a blink.
+    // Nothing moves in silence (TalkMotion settles to exactly zero).
+    float mouth_dy = (ldy + rdy) / 2, mouth_dx = (ldx + rdx) / 2;
+    TalkPose talk = talk_motion_.Update(dt, talk_level_);
+    if (talk.blink && face.allow_blink && !blinking_) {
+        blinking_ = true;
+        blink_start_ = now;
+    }
+    ldy += talk.rock - talk.lift;
+    rdy += -talk.rock - talk.lift;
+
     int lift = mouth_enabled_ ? static_cast<int>(kFaceLift * theme_.size) : 0;
     int cx = width_ / 2 + static_cast<int>(gaze_x_ * kGazePxX);
     int cy = height_ / 2 - lift + static_cast<int>(gaze_y_ * kGazePxY);
@@ -333,6 +347,10 @@ void EyeRenderer::Tick() {
     EyeShape l = cur_left_, r = cur_right_;
     l.w *= 1.0f - 0.07f * gaze_x_;
     r.w *= 1.0f + 0.07f * gaze_x_;
+    for (EyeShape* e : {&l, &r}) {
+        e->h *= 1.0f + talk.stretch;
+        e->w *= 1.0f - 0.5f * talk.stretch;
+    }
     bool glyph = face.glyph != Glyph::None;
     for (int side = 0; side < 2; ++side) {
         EyeObjs& o = side ? right_ : left_;
@@ -354,10 +372,18 @@ void EyeRenderer::Tick() {
 
     if (mouth_enabled_) {
         // The mouth follows the gaze a little less than the eyes do (parallax).
-        int mx = width_ / 2 + static_cast<int>(gaze_x_ * kGazePxX * 0.6f) + (int)((ldx + rdx) / 2);
+        // (The eyes' talk motion stays theirs: the mouth keeps its place.)
+        int mx = width_ / 2 + static_cast<int>(gaze_x_ * kGazePxX * 0.6f) + (int)mouth_dx;
         int my = height_ / 2 + static_cast<int>(kMouthDrop * theme_.size) +
-                 static_cast<int>(gaze_y_ * kGazePxY * 0.5f) + (int)((ldy + rdy) / 2);
-        LayoutMouth(cur_mouth_, mx, my);
+                 static_cast<int>(gaze_y_ * kGazePxY * 0.5f) + (int)mouth_dy;
+        MouthShape mouth = cur_mouth_;
+        if (talk_level_ > 0.0f) {
+            // Speaking: the expression's mouth opens with the voice ("D" when smiling, "O" otherwise).
+            mouth.open = std::max(mouth.open, 0.9f * talk_level_);
+            mouth.wave = 0.0f;
+            mouth.cat = false;
+        }
+        LayoutMouth(mouth, mx, my);
     }
 
     UpdateZzz(time_s_);

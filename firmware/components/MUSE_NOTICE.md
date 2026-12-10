@@ -63,9 +63,9 @@ out by their (unset) Kconfig options, as on the Voice PE.
 | --- | --- | --- |
 | `main/pet/muse/vm_api.{c,h}` | `esp32/main/` | None. |
 | `main/pet/muse/vm_connect.h` | `esp32/main/` | None. |
-| `main/pet/muse/chat/muse_chat_session.cpp` | `esp32/components/muse/` | No MP3 decoder: `MUSE_CHAT_MP3` (0) leaves out `minimp3.h`, the decoder state, `decode()`'s MP3 half, the 128 KB MP3 and PCM buffers and the MP3 self-test (nothing opens a TTS stream: `start_tts` paces replies silently in the reference too). `s_turn`/`s_pending` are allocated in PSRAM by `muse_hatch_start()` and reached through `#define`s with their old names (DeskBot keeps `.bss` internal, so `EXT_RAM_BSS_ATTR` would not move them). The session task runs on core 1 at priority 3, not core 0 at 5: there it starved DeskBot's main loop, whose AXP2101 I2C read then timed out and aborted (keep this when re-porting). A refused WebSocket upgrade logs the edge's `Proxy-Status` header (response headers only, capped at 400 bytes). Privacy: the transcript log line (`heard: "..."`) logs only its byte count (`heard: N bytes`), never the words. Adds `muse_hatch_running()` (true once `muse_hatch_start()` has started the task), so DeskBot's `StartChat()` only counts the session as started when it really runs. A failed `muse_hatch_start()` frees what it allocated (queues, stream buffers, turn state, PSRAM buffers) and clears `s_cmds`, so a later call can retry (it used to return at once forever). Everything else unchanged. |
+| `main/pet/muse/chat/muse_chat_session.cpp` | `esp32/components/muse/` | No MP3 decoder: `MUSE_CHAT_MP3` (0) leaves out `minimp3.h`, the decoder state, `decode()`'s MP3 half, the 128 KB MP3 and PCM buffers and the MP3 self-test (nothing opens a TTS stream: `start_tts` paces replies silently in the reference too). `s_turn`/`s_pending` are allocated in PSRAM by `muse_hatch_start()` and reached through `#define`s with their old names (DeskBot keeps `.bss` internal, so `EXT_RAM_BSS_ATTR` would not move them). The session task runs on core 1 at priority 3, not core 0 at 5: there it starved DeskBot's main loop, whose AXP2101 I2C read then timed out and aborted (keep this when re-porting). A refused WebSocket upgrade logs the edge's `Proxy-Status` header (response headers only, capped at 400 bytes). Privacy: the transcript log line (`heard: "..."`) logs only its byte count (`heard: N bytes`), never the words. Adds `muse_hatch_running()` (true once `muse_hatch_start()` has started the task), so DeskBot's `StartChat()` only counts the session as started when it really runs. A failed `muse_hatch_start()` frees what it allocated (queues, stream buffers, turn state, PSRAM buffers) and clears `s_cmds`, so a later call can retry (it used to return at once forever). `start_tts()` hands each voice-turn message's text to `muse_chat_reply_message()` (DeskBot's own Gemini TTS, `pet/muse/muse_voice.cc`, speaks it on the side) and still paces the message silently, so captions and the turn's end work as before. Everything else unchanged. |
 | `main/pet/muse/chat/muse_chat_text.c` | `esp32/components/muse/` | `muse_hatch_console()` first hands the event to `muse_chat_console_event()` (DeskBot's reply callback). |
-| `main/pet/muse/chat/muse_chat_priv.h` | `esp32/components/muse/` | Declares `muse_chat_console_event()`. |
+| `main/pet/muse/chat/muse_chat_priv.h` | `esp32/components/muse/` | Declares `muse_chat_console_event()` and `muse_chat_reply_message()`. |
 | `main/pet/muse/chat/muse_chat.c` | `esp32/components/muse/` | None. |
 | `main/pet/muse/chat/muse_chat.h` | `esp32/components/muse/` | Declares `muse_hatch_running()`. |
 | `main/pet/muse/chat/muse_account_api.{c,h}` | `esp32/components/muse/` | None (only reached with a Muse token of its own, which DeskBot never has). |
@@ -91,6 +91,7 @@ DeskBot glue, derived from the SDK and carrying its Apache-2.0 header with a
   with a reply callback, voice notes, presence). `StartChat()` marks the chat
   started only once `muse_hatch_running()` says the session task runs.
   `muse_state_page` sizes caption pages for the pet's talk bubble (20 x 3).
+  `muse_chat_reply_message()` hands each voice-turn reply message to `muse_voice`.
 - `muse_talk.{h,cc}`: `esp32/main/voice.c`'s Wi-Fi voice turn (`wifi_turn`,
   `record`, `reply`) for the pet: a double tap on the face (or `muse talk`)
   records 16 kHz mono from the mic (`AudioService::ReadMicPcm`, a DeskBot hook)
@@ -99,8 +100,10 @@ DeskBot glue, derived from the SDK and carrying its Apache-2.0 header with a
   audio cancels); the mic input is released (`AudioService::ReleaseMic`) as soon
   as the note ends; the reply's caption pages are shown at reading pace (the
   pacing clock restarts whenever the reply stream runs dry between messages) and
-  the whole reply text is logged. Its task (6 KB stack) and buffers are in PSRAM, core 1,
-  priority 2. What the user said is never logged or shown.
+  the whole reply text is logged; the turn then waits (still replying) until the
+  spoken reply has played, and a tap during the reply stops the speech. Its task (6 KB
+  stack) and buffers are in PSRAM, core 1, priority 2. What the user said is never
+  logged or shown.
 - `muse_account.{h,cc}`: `esp32/main/app.c`'s device-token upkeep
   (`ensure_access_token_ready`, `fetch_vms_with_refresh`), VM choice and
   `app_hatch_vm_credentials` / `hatch_vm_task`, on an internal-RAM helper task.
@@ -108,7 +111,11 @@ DeskBot glue, derived from the SDK and carrying its Apache-2.0 header with a
   a refreshed pair's expiry is also used to refresh proactively once the wall
   clock says it has passed (the stale token is kept if that refresh is refused).
 
-Not ported: `minimp3` and `test_reply.mp3` (no reply speech yet),
+DeskBot's own code, not from the SDK: `muse_voice.{h,cc}` speaks the reply messages
+with Google's Gemini API TTS (streamed 24 kHz PCM; the parsing, retry policy and
+mouth envelope are in `pet/core/tts_stream.*`, host-tested).
+
+Not ported: `minimp3` and `test_reply.mp3` (DeskBot's speech is raw PCM from its own TTS),
 `muse_chat_link.c` (the no-PSRAM backend), `muse_voice_call*` (realtime voice).
 
 ## Files ported for the Muse Link control session

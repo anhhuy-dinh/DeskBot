@@ -34,6 +34,7 @@
 #include "muse/muse_pairing.h"
 #include "muse/muse_store.h"
 #include "muse/muse_talk.h"
+#include "muse/muse_voice.h"
 #endif
 
 #define TAG "PetController"
@@ -138,6 +139,9 @@ void PetController::Start(const PetHal& hal) {
     // once Wi-Fi is up and stays connected.
     if (muse::IsPaired()) muse::StartLink();
     muse::StartKeptBle();  // paired and "keep BLE on": the app still sees the bot
+    // Muse's replies spoken aloud (Gemini TTS, when a key is set): its settings come from
+    // NVS here, on an internal-RAM stack; its task never reads flash.
+    muse::voice::Init();
 #endif
     ESP_LOGI(TAG, "Pet started (theme=%s, sd=%d)", settings_.theme.c_str(), sd_mounted_);
 }
@@ -712,6 +716,8 @@ constexpr uint32_t kTalkCancelMs = 500;
 constexpr uint32_t kTalkHintMs = 2500;        // "Muse isn't connected"
 constexpr uint32_t kTalkErrorMs = 3000;
 constexpr uint32_t kTalkReplyLingerMs = 4000; // the last caption page after the reply
+// A spoken reply whose speech hasn't started this long after its text shows the captions.
+constexpr uint32_t kTalkSpeechWaitMs = 10000;
 }  // namespace
 
 PetController::TalkStart PetController::StartTalk(uint32_t now, bool by_touch) {
@@ -767,8 +773,9 @@ bool PetController::HandleTalkTap(uint32_t now) {
                 talk::Stop();  // send what was said
             }
             return true;
-        case talk::State::kReplying: {  // hide the captions; the reply still goes to the log
-            talk_dismissed_ = true;
+        case talk::State::kReplying: {  // hide the captions and stop the speech; the reply still goes to the log
+            talk_dismissed_ = true;  // the face goes back to normal (TalkFace)
+            talk::Hush();
             DisplayLockGuard lock(hal_.display);
             ui_.HideTalkText();
             return true;
@@ -787,11 +794,36 @@ void PetController::TalkFace(uint32_t now) {
         case talk::State::kListening: e = Expression::Surprised; break;  // wide, attentive eyes
         case talk::State::kSending:
         case talk::State::kThinking: e = Expression::Thinking; break;
-        case talk::State::kReplying: e = Expression::Happy; break;
+        case talk::State::kReplying:
+            if (talk_dismissed_) return;  // hushed: back to the usual face
+            // Spoken: thinking until the voice is heard, then the talking face (Happy; the
+            // mouth and eyes follow the voice, EyeRenderer::SetTalkLevel).
+            e = talk_spoken_ && !talk_sounding_ ? Expression::Thinking : Expression::Happy;
+            break;
         default: return;
     }
     hal_.display->eyes().React(e, 1500);
     talk_face_at_ = now + 1000;
+}
+
+// A reply being spoken: the face thinks until the voice is heard, then talks. Should the
+// speech fail (or not start in time), the captions show instead, as without speech.
+void PetController::ServiceSpokenReply(uint32_t now) {
+    bool failed = muse::voice::Failed();
+    if (!failed && !talk_sounding_ && now - talk_reply_at_ >= kTalkSpeechWaitMs) {
+        ESP_LOGW(TAG, "Muse talk: no speech after %u ms: showing the captions", (unsigned)kTalkSpeechWaitMs);
+        failed = true;
+    }
+    if (failed) {
+        talk_spoken_ = false;
+        DisplayLockGuard lock(hal_.display);
+        ui_.ShowTalkText(talk_caption_);
+        TalkFace(now);
+    } else if (!talk_sounding_ && muse::voice::Playing()) {
+        talk_sounding_ = true;
+        DisplayLockGuard lock(hal_.display);
+        TalkFace(now);
+    }
 }
 
 void PetController::ServiceTalk(uint32_t now) {
@@ -820,7 +852,16 @@ void PetController::ServiceTalk(uint32_t now) {
                 if (!talk_dismissed_) ui_.ShowTalkText("Thinking...");
                 break;
             case talk::State::kReplying:
-                if (!talk_dismissed_) ui_.ShowTalkText(talk::Text());
+                talk_caption_ = talk::Text();
+                if (prev != talk::State::kReplying) {
+                    // Spoken when speech is available and nothing refused it yet; else the
+                    // captions, as without speech.
+                    talk_spoken_ = muse::voice::Available() && !muse::voice::Failed();
+                    talk_sounding_ = false;
+                    talk_reply_at_ = now;
+                    if (talk_spoken_ && !talk_dismissed_) ui_.HideTalkText();  // "Thinking..."
+                }
+                if (!talk_dismissed_ && !talk_spoken_) ui_.ShowTalkText(talk_caption_);
                 break;
             case talk::State::kError:
                 ui_.ShowTalkText(talk::Text());
@@ -829,7 +870,16 @@ void PetController::ServiceTalk(uint32_t now) {
                 break;
             case talk::State::kIdle:
                 if (prev == talk::State::kReplying && !talk_dismissed_) {
-                    talk_bubble_until_ = now + kTalkReplyLingerMs;  // the last page stays a while
+                    if (talk_spoken_ && muse::voice::Failed()) {  // its speech failed at the end
+                        talk_spoken_ = false;
+                        ui_.ShowTalkText(talk_caption_);
+                    }
+                    if (talk_spoken_) {
+                        ui_.HideTalkText();  // it was said: no captions to linger
+                        talk_bubble_until_ = 0;
+                    } else {
+                        talk_bubble_until_ = now + kTalkReplyLingerMs;  // the last page stays a while
+                    }
                     hal_.display->eyes().React(Expression::Happy, 1200);
                 } else {
                     ui_.HideTalkText();  // cancelled
@@ -842,10 +892,19 @@ void PetController::ServiceTalk(uint32_t now) {
         DisplayLockGuard lock(hal_.display);
         TalkFace(now);
     }
+    if (st == talk::State::kReplying && talk_spoken_ && !talk_dismissed_) ServiceSpokenReply(now);
     if (talk_bubble_until_ && static_cast<int32_t>(now - talk_bubble_until_) >= 0) {
         talk_bubble_until_ = 0;
         DisplayLockGuard lock(hal_.display);
         ui_.HideTalkText();
+    }
+    // The mouth follows the speech playing (muse_voice publishes its level; drawn here, on
+    // the pet task). Small changes are skipped; closing always goes through.
+    float mouth = muse::voice::MouthLevel();
+    if (mouth != talk_mouth_ && (mouth == 0.0f || std::fabs(mouth - talk_mouth_) >= 0.04f)) {
+        talk_mouth_ = mouth;
+        DisplayLockGuard lock(hal_.display);
+        hal_.display->eyes().SetTalkLevel(mouth);
     }
 }
 #else

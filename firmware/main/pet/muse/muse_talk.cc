@@ -16,7 +16,8 @@
  * Modified for DeskBot: esp32/main/voice.c's Wi-Fi voice turn (wifi_turn, record,
  * reply), rewritten in C++ for the pet: an energy endpoint (core/voice_endpoint)
  * instead of the button release, a tap to end or cancel, reply text paged on screen
- * and logged (no TTS playback), state polled by the pet task through atomics.
+ * and logged (spoken by DeskBot's muse_voice, not the SDK's TTS path), state
+ * polled by the pet task through atomics.
  */
 // A voice turn with Muse from the pet (see muse_talk.h). Modelled on the SDK's
 // esp32/main/voice.c (wifi_turn / record / reply): begin, stream the mic, end, then
@@ -38,6 +39,7 @@
 
 #include "application.h"
 #include "muse_glue.h"
+#include "muse_voice.h"
 #include "voice_endpoint.h"
 
 #define TAG "MuseTalk"
@@ -52,6 +54,7 @@ constexpr int kWarmupFrames = 6;            // ~120 ms after the codec opens: dr
 // The pet's tap window (ListeningMs) counts on the same clock: from the first frame sent.
 constexpr size_t kMinTapNote = kRate / 2;
 constexpr int64_t kTurnTimeoutUs = 180 * 1000000LL;
+constexpr int64_t kSpeechWaitUs = 150 * 1000000LL;  // the spoken reply, after its captions
 constexpr size_t kReplyLogMax = 4096;
 constexpr size_t kTextMax = 192;
 
@@ -63,6 +66,7 @@ std::atomic<uint32_t> g_version{0};
 std::atomic<bool> g_busy{false};
 std::atomic<bool> g_stop{false};
 std::atomic<bool> g_cancel{false};
+std::atomic<bool> g_hush{false};  // no speech for the rest of this turn
 std::atomic<int64_t> g_listen_us{0};
 TaskHandle_t g_task = nullptr;
 
@@ -201,8 +205,29 @@ NoteEnd Record(size_t* samples) {
     return end;
 }
 
-// Drains the reply: its events, and its speech (silence that paces the captions; no TTS)
-// read in real time so each caption page stays up for its reading time.
+// Waits for the spoken reply (muse_voice), which runs behind the captions: it starts
+// about 3 s after the text. False when the turn was cancelled meanwhile.
+bool WaitForSpeech() {
+    int64_t start = NowUs();
+    while (voice::Busy()) {
+        if (g_cancel || g_hush) {
+            voice::Cancel();
+            if (g_cancel) return false;
+            break;
+        }
+        if (NowUs() - start > kSpeechWaitUs) {
+            ESP_LOGW(TAG, "speech still going after %d s: stopped", static_cast<int>(kSpeechWaitUs / 1000000));
+            voice::Cancel();
+            break;
+        }
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+    return true;
+}
+
+// Drains the reply: its events, and its "speech" (silence that paces the captions; the
+// spoken reply plays on the side, muse_voice) read in real time so each caption page stays
+// up for its reading time.
 void Reply() {
     Work& w = *g_work;
     w.reply_len = 0;
@@ -273,11 +298,17 @@ void Reply() {
                 SetState(State::kReplying, w.caption);
             }
         }
+        if (g_hush && voice::Busy()) voice::Cancel();  // later messages stay unspoken too
         if (!want) vTaskDelay(pdMS_TO_TICKS(20));
     }
     g_stats.reply_chars = static_cast<int>(w.reply_len);
     g_stats.reply_s = (NowUs() - t0) / 1e6f;
     if (w.reply_len) ESP_LOGI(TAG, "reply (%.1f s): %s", g_stats.reply_s, w.reply);
+    if (!WaitForSpeech()) {
+        ESP_LOGI(TAG, "reply cancelled while speaking");
+        SetState(State::kIdle);
+        return;
+    }
     if (incomplete[0]) {
         Fail(incomplete);
         return;
@@ -334,6 +365,10 @@ void RunTurn() {
     }
     VoiceEnd();
     SetState(State::kSending);
+    // While Muse thinks, open the speech connection (DNS, TLS) so the reply's audio can
+    // start as soon as its text comes. Not while recording: the handshake's CPU on core 1
+    // would starve the mic.
+    voice::Prepare();
     Reply();
 }
 
@@ -385,6 +420,8 @@ StartResult Start() {
     }
     g_stop = false;
     g_cancel = false;
+    g_hush = false;
+    voice::Cancel();  // whatever still speaks (`muse voice say`, the last turn's tail)
     xTaskNotifyGive(g_task);
     return StartResult::kStarted;
 }
@@ -395,6 +432,12 @@ void Stop() {
 
 void Cancel() {
     if (g_busy) g_cancel = true;
+    voice::Cancel();
+}
+
+void Hush() {
+    if (g_busy) g_hush = true;
+    voice::Cancel();
 }
 
 State GetState(uint32_t* version) {

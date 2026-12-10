@@ -14,6 +14,12 @@
 //                         ping, reconnects); ping sends one link.heartbeat (session.ping)
 //   muse talk [stop|status] -> a voice turn, as a double tap on the face (stop: end the
 //                         note now, or drop the reply); status: state, timings, levels
+//   muse voice key <k> | forget-key | name <Voice> | style <text|none> | on | off |
+//              split on|off | say <text> | stop | status -> Muse's spoken replies (Gemini
+//                         TTS): the API key (stored, never echoed: a fingerprint only), the
+//                         voice, a style prefix, speech on/off, the first sentence as its own
+//                         request, a test phrase, and its state and last reply's timeline
+//                         (no key, no text)
 #include "pet_debug.h"
 
 #include <driver/usb_serial_jtag.h>
@@ -46,6 +52,7 @@
 #include "muse/muse_pairing.h"
 #include "muse/muse_store.h"
 #include "muse/muse_talk.h"
+#include "muse/muse_voice.h"
 #endif
 
 #define TAG "PetDebug"
@@ -194,9 +201,50 @@ void Say(const std::string& text) {
     }
 }
 
+// "muse voice ...": Muse's spoken replies. The key is never printed (a fingerprint only).
+void HandleVoice(const std::string& a) {
+    namespace voice = muse::voice;
+    size_t sp = a.find(' ');
+    std::string sub = a.substr(0, sp);
+    std::string rest = sp == std::string::npos ? "" : a.substr(sp + 1);
+    if (sub == "key") {
+        bool ok = voice::SetKey(rest);
+        printf("MUSE voice key %s (%s)\n", ok ? "stored" : "rejected", voice::KeyFingerprint().c_str());
+    } else if (sub == "forget-key") {
+        printf("MUSE voice key %s\n", voice::ForgetKey() ? "erased" : "erase failed");
+    } else if (sub == "name") {
+        bool ok = voice::SetVoiceName(rest);
+        printf("MUSE voice name %s: %s\n", ok ? "set" : "rejected (letters and digits, e.g. Kore)",
+               voice::GetSettings().voice.c_str());
+    } else if (sub == "style") {
+        bool ok = voice::SetStyle(rest == "none" ? "" : rest);
+        printf("MUSE voice style %s\n", ok ? (rest == "none" || rest.empty() ? "cleared" : "set") : "rejected (too long)");
+    } else if (sub == "on" || sub == "off") {
+        bool ok = voice::SetEnabled(sub == "on");
+        printf("MUSE voice %s%s\n", sub.c_str(), ok ? "" : " (not saved)");
+    } else if (sub == "split" && (rest == "on" || rest == "off")) {
+        bool ok = voice::SetSplit(rest == "on");
+        printf("MUSE voice split %s%s (two requests per reply when on)\n", rest.c_str(), ok ? "" : " (not saved)");
+    } else if (sub == "say") {
+        // Spoken outside a talk turn: the mouth moves, the face and captions stay as they are.
+        voice::SpeakResult r = voice::Speak(rest.data(), rest.size());
+        printf("MUSE voice say: %s (%u bytes)\n", voice::SpeakResultName(r), (unsigned)rest.size());
+    } else if (sub == "stop") {
+        voice::Cancel();
+        printf("MUSE voice: stopped\n");
+    } else if (sub == "status" || sub.empty()) {
+        printf("MUSE voice: %s\n", voice::StatusLine().c_str());
+        printf("MUSE voice timing: %s\n", voice::TimingLine().c_str());
+        printf("MUSE voice key: %s\n", voice::KeyFingerprint().c_str());
+    } else {
+        printf("usage: muse voice key <key> | forget-key | name <Voice> | style <text|none> | on | off | "
+               "split on|off | say <text> | stop | status\n");
+    }
+}
+
 // "muse token <t>" | "muse status" | "muse forget-token" | "muse pair" | "muse confirm" |
 // "muse forget" | "muse ble on|off" | "muse vms" | "muse chat" | "muse say <text>" | "muse link [ping]" |
-// "muse talk [stop|status]".
+// "muse talk [stop|status]" | "muse voice ...".
 // No secret is ever printed.
 void HandleMuse(const std::string& a) {
     size_t sp = a.find(' ');
@@ -265,11 +313,14 @@ void HandleMuse(const std::string& a) {
             printf("MUSE talk: %s\n", busy ? "stop requested" : "no turn to stop");
         } else {
             printf("MUSE talk: %s\n", muse::talk::StatusLine().c_str());
+            printf("MUSE voice: %s\n", muse::voice::StatusLine().c_str());
         }
+    } else if (sub == "voice") {
+        HandleVoice(rest);
     } else {
         printf("usage: muse token <mgst_...> | muse status | muse forget-token | muse pair | muse confirm | "
                "muse forget | muse ble on|off | muse vms | muse chat | muse say <text> | muse link [ping] | "
-               "muse talk [stop|status]\n");
+               "muse talk [stop|status] | muse voice ...\n");
     }
 }
 #endif

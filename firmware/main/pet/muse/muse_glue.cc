@@ -42,6 +42,7 @@ extern "C" {
 #include "muse_account.h"
 #include "muse_provision.h"
 #include "muse_store.h"
+#include "muse_voice.h"
 
 #define TAG "MuseChat"
 
@@ -247,8 +248,13 @@ extern "C" void muse_settings_hatch_token(char out[MUSE_TOKEN_MAX + 1]) { out[0]
 
 extern "C" size_t muse_settings_hatch_token_len(void) { return 0; }
 
-// No TTS yet: replies are text.
+// The session's own TTS path (MP3 from a TTS API) stays off: replies are paced silently
+// and DeskBot speaks them itself (muse_chat_reply_message below, muse_voice).
 extern "C" bool muse_settings_speaker_on(void) { return false; }
+
+// A voice-turn reply message, whole, as the session starts showing it (session task:
+// voice::Speak only copies it and never blocks). Not logged here: MuseTalk logs the reply.
+extern "C" void muse_chat_reply_message(const char* text, size_t len) { voice::Speak(text, len); }
 
 // The talk bubble's page (pet_ui ShowTalkText: Montserrat 28 in a ~300 px wide box).
 extern "C" void muse_state_page(const char* text, int* cols, int* lines) {

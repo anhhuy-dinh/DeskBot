@@ -3,6 +3,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <random>
+#include <algorithm>
+#include <string>
 
 #include "expressions.h"
 #include "mood.h"
@@ -16,6 +18,8 @@
 #include "touch_gesture.h"
 #include "voice_endpoint.h"
 #include "ribbon.h"
+#include "tts_stream.h"
+#include "talk_motion.h"
 
 #include <cstring>
 
@@ -570,6 +574,282 @@ static void TestVoiceEndpoint() {
     }
 }
 
+// ---- cloud TTS helpers (tts_stream) ----
+
+static void CollectAudio(void* ctx, const uint8_t* bytes, size_t n) {
+    static_cast<std::string*>(ctx)->append(reinterpret_cast<const char*>(bytes), n);
+}
+
+static void TestTtsStream() {
+    uint8_t out[64];
+    {  // base64, in place, with junk skipped and padding
+        CHECK(Base64Decode("aGVsbG8=", 8, out) == 5 && memcmp(out, "hello", 5) == 0);
+        CHECK(Base64Decode("aGVs\r\nbG8", 9, out) == 5 && memcmp(out, "hello", 5) == 0);
+        CHECK(Base64Decode("AAEC\\/w==", 9, out) == 4 && out[3] == 0xff);  // JSON's escaped slash
+        char inplace[] = "AAEC/w==";
+        size_t n = Base64Decode(inplace, strlen(inplace), reinterpret_cast<uint8_t*>(inplace));
+        CHECK(n == 4 && (uint8_t)inplace[0] == 0 && (uint8_t)inplace[1] == 1 && (uint8_t)inplace[2] == 2 &&
+              (uint8_t)inplace[3] == 0xff);
+    }
+    {  // SSE: audio from data lines, split anywhere, CRLF, two parts in a line, other lines ignored
+        const char* body =
+            ": keepalive\r\n"
+            "data: {\"candidates\":[{\"content\":{\"parts\":[{\"inlineData\":{\"mimeType\":\"audio/l16; rate=24000\","
+            "\"data\": \"aGVs\"}}]}}]}\r\n\r\n"
+            "data: {\"candidates\":[{\"content\":{\"parts\":[{\"inlineData\":{\"data\":\"bG8g\"}},"
+            "{\"inlineData\":{\"data\":\"d29y\"}}]}}],\"usageMetadata\":{}}\n\n"
+            "data: {\"candidates\":[{\"finishReason\":\"STOP\"}]}\n"
+            "data: {\"candidates\":[{\"content\":{\"parts\":[{\"inlineData\":{\"data\":\"bGQ=\"}}]}}]}";
+        for (size_t split : {size_t(1), size_t(7), size_t(64), strlen(body)}) {
+            char line[256];
+            SseAudioExtractor x(line, sizeof(line));
+            std::string audio;
+            for (size_t off = 0; off < strlen(body); off += split) {
+                size_t n = std::min(split, strlen(body) - off);
+                x.Feed(body + off, n, CollectAudio, &audio);
+            }
+            x.Finish(CollectAudio, &audio);
+            CHECK(audio == "hello world");
+            CHECK(x.parts() == 4);
+            CHECK(x.lines() == 4);
+            CHECK(!x.saw_error());
+            CHECK(x.overflows() == 0);
+        }
+    }
+    {  // a line too long for the buffer is skipped; the next one still works
+        char line[40];
+        SseAudioExtractor x(line, sizeof(line));
+        std::string audio;
+        std::string body = "data: {\"data\":\"" + std::string(60, 'A') + "\"}\ndata: {\"data\":\"aGk=\"}\n";
+        x.Feed(body.data(), body.size(), CollectAudio, &audio);
+        CHECK(audio == "hi");
+        CHECK(x.overflows() == 1);
+        const char* err = "data: {\"error\":{\"code\":500}}\n";
+        x.Feed(err, strlen(err), CollectAudio, &audio);
+        CHECK(x.saw_error());
+    }
+    {  // request body and text
+        CHECK(CleanSpeechText("  **Hi** there!\n\n# Title\tok  ", 100) == "Hi there! Title ok");
+        CHECK(CleanSpeechText("caf\xc3\xa9", 4) == "caf");  // never splits a character
+        std::string body = BuildTtsRequest("He said \"hi\"\\", "", "Kore");
+        CHECK(body ==
+              "{\"contents\":[{\"parts\":[{\"text\":\"He said \\\"hi\\\"\\\\\"}]}],\"generationConfig\":"
+              "{\"responseModalities\":[\"AUDIO\"],\"speechConfig\":{\"voiceConfig\":{\"prebuiltVoiceConfig\":"
+              "{\"voiceName\":\"Kore\"}}}}}");
+        CHECK(BuildTtsRequest("x", "Say warmly: ", "Puck").find("\"text\":\"Say warmly: x\"") != std::string::npos);
+        std::string ctl;
+        AppendJsonEscaped(ctl, std::string_view("\x01", 1));
+        CHECK(ctl == "\\u0001");
+    }
+    {  // error bodies
+        const char* e429 =
+            "{\"error\":{\"code\":429,\"message\":\"You exceeded your current quota.\",\"status\":"
+            "\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\","
+            "\"retryDelay\": \"37.2s\"}]}}";
+        CHECK(ParseRetryDelayS(e429) == 38);
+        CHECK(ParseRetryDelayS("{\"retryDelay\":\"5s\"}") == 5);
+        CHECK(ParseRetryDelayS("{}") == -1);
+        CHECK(ParseErrorMessage(e429, 100) == "You exceeded your current quota.");
+        CHECK(ParseErrorMessage(e429, 3) == "You");
+        CHECK(ParseErrorMessage("{\"message\":\"a \\\"b\\\"\"}", 100) == "a \"b\"");
+        CHECK(ClassifyTtsStatus(200) == TtsOutcome::kOk);
+        CHECK(ClassifyTtsStatus(429) == TtsOutcome::kRateLimited);
+        CHECK(ClassifyTtsStatus(400) == TtsOutcome::kRejected);
+        CHECK(ClassifyTtsStatus(403) == TtsOutcome::kRejected);
+        CHECK(ClassifyTtsStatus(503) == TtsOutcome::kTransient);
+        CHECK(ClassifyTtsStatus(0) == TtsOutcome::kTransient);
+    }
+    {  // model fallback: primary, the other once on 429, none while both cool down
+        TtsModelPolicy p;
+        CHECK(p.Pick(0) == 0);
+        p.OnRateLimited(0, 1000, 30);
+        CHECK(p.Pick(1000) == 1);
+        CHECK(p.Pick(1000, 1u << 1) == -1);  // the fallback was tried for this reply
+        p.OnRateLimited(1, 1000, -1);        // no hint: a minute
+        CHECK(p.Pick(2000) == -1);
+        CHECK(p.CooldownLeftMs(0, 2000) == 29000);
+        CHECK(p.Pick(31000) == 0);
+        CHECK(p.Pick(31000, 1u) == -1);
+        CHECK(p.Pick(61000, 1u) == 1);
+        p.Clear();
+        CHECK(p.Pick(0) == 0);
+    }
+    {  // mouth: shut in silence and hiss, opens on speech, closes soon after it ends
+        MouthEnvelope m;
+        int16_t frame[720];
+        auto fill = [&](int amp) {
+            for (int i = 0; i < 720; ++i) frame[i] = static_cast<int16_t>(amp * std::sin(i * 0.3));
+        };
+        fill(0);
+        CHECK(m.Feed(frame, 720) == 0.0f);
+        fill(200);  // RMS ~141: below the gate
+        CHECK(m.Feed(frame, 720) == 0.0f);
+        fill(8000);
+        float l = 0;
+        for (int i = 0; i < 3; ++i) l = m.Feed(frame, 720);
+        CHECK(l > 0.6f && l <= 1.0f);
+        fill(2500);  // a quieter syllable still opens it some
+        for (int i = 0; i < 3; ++i) l = m.Feed(frame, 720);
+        CHECK(l > 0.15f && l < 0.9f);
+        fill(0);
+        int frames = 0;
+        while (m.Feed(frame, 720) > 0 && frames < 50) ++frames;
+        CHECK(frames > 0 && frames <= 8);  // closed within ~250 ms
+    }
+    {  // resampler: same rate copies; 24 -> 16 kHz keeps the length and the waveform
+        LinearResampler r;
+        r.Configure(24000, 24000);
+        int16_t in[300], o[600];
+        for (int i = 0; i < 300; ++i) in[i] = static_cast<int16_t>(i * 10);
+        CHECK(r.Process(in, 300, o, 600) == 300 && o[299] == 2990);
+        r.Configure(24000, 16000);
+        size_t total = 0;
+        for (int k = 0; k < 4; ++k) total += r.Process(in + k * 75, 75, o + total, 600 - total);
+        CHECK(total == 200);
+        bool ramp = true;
+        for (size_t i = 0; i < total; ++i) ramp = ramp && std::abs(o[i] - static_cast<int>(i * 15)) <= 1;
+        CHECK(ramp);
+        r.Configure(16000, 48000);
+        CHECK(r.Process(in, 100, o, 600) == 298);  // up to the last input sample
+        CHECK(r.MaxOut(100) >= 298);
+    }
+}
+
+// ---- smooth speech start, sentence split, talking face ----
+
+static void TestPlayoutGate() {
+    {  // waits for the prebuffer, then plays chunks
+        PlayoutGate g(100, 50, 10);
+        CHECK(g.Next(0, false) == 0);
+        CHECK(g.Next(99, false) == 0 && !g.started());
+        CHECK(g.Next(100, false) == 10 && g.started());
+        CHECK(g.Next(90, false) == 10);
+        CHECK(g.underruns() == 0);
+    }
+    {  // a short reply plays as soon as the stream ends, tail included
+        PlayoutGate g(100, 50, 10);
+        CHECK(g.Next(25, false) == 0);
+        CHECK(g.Next(25, true) == 10);
+        CHECK(g.Next(15, true) == 10);
+        CHECK(g.Next(5, true) == 5);
+        CHECK(g.Next(0, true) == 0);
+        CHECK(g.underruns() == 0);
+    }
+    {  // an underrun mid-stream pauses until the rebuffer is in (or the end), counted once
+        PlayoutGate g(100, 50, 10);
+        CHECK(g.Next(100, false) == 10);
+        CHECK(g.Next(9, false) == 0);
+        CHECK(g.underruns() == 1 && g.buffering());
+        CHECK(g.Next(20, false) == 0);  // not a scrap: waits for 50
+        CHECK(g.Next(49, false) == 0);
+        CHECK(g.underruns() == 1);
+        CHECK(g.Next(50, false) == 10 && !g.buffering());
+        CHECK(g.Next(3, false) == 0 && g.underruns() == 2);
+        CHECK(g.Next(3, true) == 3);  // the stream ended: what is left plays
+        g.Reset();
+        CHECK(!g.started() && g.underruns() == 0 && g.Next(60, false) == 0);
+    }
+    {  // nothing at all: done at once
+        PlayoutGate g(100, 50, 10);
+        CHECK(g.Next(0, true) == 0 && !g.started());
+    }
+}
+
+static void TestSplitFirstSentence() {
+    auto first = [](const char* t, size_t min = 0) {
+        std::string s(t);
+        size_t at = SplitFirstSentence(s, min);
+        return at ? s.substr(0, at) : std::string();
+    };
+    CHECK(first("Hello there. How are you?") == "Hello there. ");
+    CHECK(first("Wow! That is great.") == "Wow! ");
+    CHECK(first("Really?! Yes.") == "Really?! ");
+    CHECK(first("One sentence only.").empty());
+    CHECK(first("Trailing spaces.   ").empty());
+    CHECK(first("No terminator at all").empty());
+    CHECK(first("It costs 3.5 dollars. Cheap!") == "It costs 3.5 dollars. ");
+    CHECK(first("Use e.g. a fork. Or a spoon.") == "Use e.g. a fork. ");
+    CHECK(first("I met Mr. Smith today. He waved.") == "I met Mr. Smith today. ");
+    CHECK(first("Dr. Who and J. K. Rowling met. Fun.") == "Dr. Who and J. K. Rowling met. ");
+    CHECK(first("Apples, pears, etc. are fruit. Yes.") == "Apples, pears, etc. are fruit. ");
+    CHECK(first("He said \"stop.\" Then he left.") == "He said \"stop.\" ");
+    CHECK(first("(Really.) Then go.") == "(Really.) ");
+    CHECK(first("Well... maybe later.") == "Well... ");
+    CHECK(first("Well\xE2\x80\xA6 maybe later.") == "Well\xE2\x80\xA6 ");
+    CHECK(first("\xE4\xBD\xA0\xE5\xA5\xBD\xE3\x80\x82\xE5\x86\x8D\xE8\xA7\x81") == "\xE4\xBD\xA0\xE5\xA5\xBD\xE3\x80\x82");
+    CHECK(first("Version 2.0.1 is out. Update now.") == "Version 2.0.1 is out. ");
+    CHECK(first("Hi! How are you today? Good.", 10) == "Hi! How are you today? ");  // short first: one more
+    CHECK(first("Hi! Ok.", 10).empty());
+    CHECK(first("Done. :)").empty());  // nothing worth a second request
+}
+
+static void TestTalkMotion() {
+    const float dt = 0.033f;
+    {  // silence: no motion, ever
+        TalkMotion m;
+        for (int i = 0; i < 100; ++i) {
+            TalkPose p = m.Update(dt, 0);
+            CHECK(p.lift == 0 && p.stretch == 0 && p.rock == 0 && !p.blink);
+        }
+        CHECK(!m.active());
+    }
+    {  // louder syllables lift and stretch more; moves stay small and smooth
+        TalkMotion soft, loud;
+        TalkPose ps, pl;
+        for (int i = 0; i < 10; ++i) {
+            ps = soft.Update(dt, 0.3f);
+            pl = loud.Update(dt, 0.9f);
+        }
+        CHECK(pl.lift > ps.lift && ps.lift > 0);
+        CHECK(pl.stretch > ps.stretch && pl.stretch <= TalkMotion::kStretch);
+        CHECK(pl.lift <= TalkMotion::kLiftPx);
+        TalkMotion m;
+        float prev = 0, max_step = 0;
+        for (int i = 0; i < 60; ++i) {
+            TalkPose p = m.Update(dt, (i / 4) % 2 ? 1.0f : 0.1f);  // choppy syllables
+            max_step = std::max(max_step, std::fabs(p.lift - prev));
+            prev = p.lift;
+            CHECK(std::fabs(p.rock) <= TalkMotion::kRockPx);
+        }
+        CHECK(max_step < TalkMotion::kLiftPx * 0.5f);  // low-passed: no jumps
+    }
+    {  // the head rocks while speech goes on, and everything settles to zero after it
+        TalkMotion m;
+        float rmin = 0, rmax = 0;
+        for (int i = 0; i < 150; ++i) {  // 5 s of speech
+            TalkPose p = m.Update(dt, 0.6f);
+            rmin = std::min(rmin, p.rock);
+            rmax = std::max(rmax, p.rock);
+        }
+        CHECK(rmax > 1.0f && rmin < -1.0f);
+        TalkPose p;
+        for (int i = 0; i < 150; ++i) p = m.Update(dt, 0);
+        CHECK(p.lift == 0 && p.stretch == 0 && p.rock == 0 && !m.active());
+    }
+    {  // a blink at a pause after a phrase; not at short gaps, not too often
+        TalkMotion m;
+        int blinks = 0;
+        auto run = [&](float level, float secs) {
+            for (float t = 0; t < secs; t += dt) blinks += m.Update(dt, level).blink;
+        };
+        run(0.7f, 0.5f);
+        run(0, 0.5f);
+        CHECK(blinks == 0);  // too short a phrase
+        run(0.7f, 0.6f);
+        run(0, 0.1f);        // a gap between words
+        run(0.7f, 0.6f);
+        CHECK(blinks == 0);
+        run(0, 0.5f);        // the phrase ends
+        CHECK(blinks == 1);
+        run(0.7f, 1.0f);
+        run(0, 0.4f);        // right away again: too soon
+        CHECK(blinks == 1);
+        run(0.7f, 1.5f);
+        run(0, 0.4f);
+        CHECK(blinks == 2);
+    }
+}
+
 int main() {
     TestRibbon();
     TestMusePairingVectors();
@@ -586,6 +866,10 @@ int main() {
     TestMotionDetector();
     TestMood();
     TestNap();
+    TestTtsStream();
+    TestPlayoutGate();
+    TestSplitFirstSentence();
+    TestTalkMotion();
     if (g_failures) {
         std::printf("%d check(s) failed\n", g_failures);
         return 1;

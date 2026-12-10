@@ -58,7 +58,8 @@ void VoiceAudio(const int16_t* pcm, size_t frames);
 void VoiceEnd();
 void VoiceCancel();
 VoiceEv VoiceEvent(char* text, size_t cap);
-// The reply's "speech" (silence pacing the captions: no TTS yet). The voice task must
+// The reply's "speech" (silence pacing the captions; muse_voice speaks the messages on
+// the side). The voice task must
 // drain it while a voice reply runs, or the turn never finishes.
 size_t VoiceRead(int16_t* pcm, size_t frames, int wait_ms);
 // The page of reply text shown after `played` frames of VoiceRead (kCaptionCols x

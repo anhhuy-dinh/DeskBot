@@ -23,7 +23,9 @@
  * words; muse_hatch_running() says whether muse_hatch_start() started the task; the
  * task loop waits at least one tick (at DeskBot's 100 Hz tick a 2 ms wait was
  * 0 ticks, so a voice turn spun the core and starved the mic task); a failed
- * muse_hatch_start() frees what it made and clears s_cmds, so it can be retried.
+ * muse_hatch_start() frees what it made and clears s_cmds, so it can be retried;
+ * start_tts() hands each voice-turn message's text to muse_chat_reply_message()
+ * (DeskBot speaks it with a TTS API of its own) and still paces it silently.
  * See components/MUSE_NOTICE.md.
  */
 
@@ -2697,6 +2699,12 @@ static void start_tts(void)
         s_turn.pace_us = now_us();
 #endif
         ESP_LOGI(TAG, "showing message %s (%u chars)", m.id, (unsigned)m.len);
+        /* DeskBot: the message's text to DeskBot's own TTS (it plays on the side;
+         * the silence above still paces the captions). */
+        if (s_turn.texts) {
+            const char *text = s_turn.texts + i * TEXT_MAX;
+            muse_chat_reply_message(text, strnlen(text, TEXT_MAX - 1));
+        }
 #if CONFIG_MUSE_BOARD_WXM_WG1200
         if (s_turn.ui_text) {
             show_ui_reply_page();

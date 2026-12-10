@@ -16,7 +16,8 @@
  * Modified for DeskBot: esp32/main/voice.c's Wi-Fi voice turn (wifi_turn, record,
  * reply), rewritten in C++ for the pet: an energy endpoint (core/voice_endpoint)
  * instead of the button release, a tap to end or cancel, reply text paged on screen
- * and logged (no TTS playback), state polled by the pet task through atomics.
+ * and logged (spoken by DeskBot's muse_voice, not the SDK's TTS path), state
+ * polled by the pet task through atomics.
  */
 // Talking to Muse from the pet: one voice note per turn, from the mic to Muse's chat and
 // its reply back as text (muse_glue's Voice* API, the SDK voice.c's push-to-talk turn
@@ -26,8 +27,11 @@
 // mono, AudioService::ReadMicPcm) go to VoiceAudio until the endpoint
 // (core/voice_endpoint) hears 1.2 s of quiet after speech, a Stop(), or 20 s; then it
 // drains the reply (VoiceEvent / VoiceRead, paced in real time so the captions keep
-// reading pace), keeps the caption page on show and logs the whole reply text. What the
-// user said is never logged or kept.
+// reading pace), keeps the caption page on show and logs the whole reply text. The
+// session hands each reply message to muse_voice, which speaks it (when set up; its
+// connection is opened while Muse thinks, voice::Prepare); the turn stays in kReplying
+// until the speech has been heard. What the user said is never logged
+// or kept.
 //
 // Any task may call these. The pet task polls GetState()/Text() and draws; the talk task
 // never touches LVGL.
@@ -55,8 +59,11 @@ enum class StartResult { kStarted, kBusy, kNotReady, kNoTask };
 StartResult Start();
 // Ends the note now and sends what was recorded (a tap while listening).
 void Stop();
-// Abandons the turn: nothing is sent, or the reply is dropped.
+// Abandons the turn: nothing is sent, or the reply is dropped (and its speech stopped).
 void Cancel();
+// Stops the reply's speech for the rest of the turn (a tap hiding the captions); the
+// captions and the log go on.
+void Hush();
 
 // The turn's state; `version` changes with every state or text change.
 State GetState(uint32_t* version = nullptr);
@@ -66,7 +73,7 @@ std::string Text();
 // and 0 during the mic's warm-up). A tap ends the note once it has 0.5 s of audio, and
 // cancels it before that: a tap that comes in under 500 ms here never sends.
 uint32_t ListeningMs();
-// True from Start() until the turn is over (listening through replying).
+// True from Start() until the turn is over (listening through replying and speaking).
 bool Busy();
 // One line for the console: state, timings and levels (never the words).
 std::string StatusLine();

@@ -13,7 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  *
- * Modified for DeskBot: declares muse_chat_console_event().
+ * Modified for DeskBot: declares muse_chat_console_event() and
+ * muse_chat_reply_message().
  */
 
 #pragma once
@@ -161,6 +162,11 @@ size_t muse_hatch_base64(const uint8_t *in, size_t n, char *out);
  * NULL), on the session task (PSRAM stack: no flash access). Provided by
  * pet/muse/muse_glue.cc. */
 void muse_chat_console_event(const char *type, const char *text);
+
+/* DeskBot: a voice-turn reply message, whole, as start_tts() starts showing it
+ * (its first len bytes), on the session task
+ * (PSRAM stack: must not block or read flash). Provided by pet/muse/muse_glue.cc. */
+void muse_chat_reply_message(const char *text, size_t len);
 
 /* Caption text (muse_chat_text.c): the last line or so of `src`, and the page
  * of wrapped lines holding byte `at` of `text` (false if there's no text). */

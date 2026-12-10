@@ -194,6 +194,7 @@ private:
     TalkStart StartTalk(uint32_t now, bool by_touch);
     bool HandleTalkTap(uint32_t now);   // true when the tap belonged to the turn
     void ServiceTalk(uint32_t now);
+    void ServiceSpokenReply(uint32_t now);  // a reply spoken aloud: its face, or the captions
     void TalkFace(uint32_t now);        // display lock held
     bool TalkActive() const;            // a turn runs or its bubble is up
     void WakeScreen();
@@ -203,6 +204,12 @@ private:
     uint32_t talk_face_at_ = 0;         // re-hold the turn's face then
     bool talk_dismissed_ = false;       // a tap hid this turn's captions
     uint32_t talk_tap_at_ = 0;          // when a tap last cancelled, ended or dismissed (0: none)
+    float talk_mouth_ = 0;              // the speech's mouth level last drawn
+    // A reply spoken aloud shows a talking face, not captions (unless its speech fails).
+    bool talk_spoken_ = false;          // this reply is being spoken: no caption bubble
+    bool talk_sounding_ = false;        // its speech has started (the face talks, not thinks)
+    uint32_t talk_reply_at_ = 0;        // when the reply's text came
+    std::string talk_caption_;          // the reply's caption page last seen (for a fallback)
     uint32_t next_ring_sound_ = 0;
     // Guards settings_ and mood_, which the pet, LVGL, httpd and console tasks all touch.
     // Never take the display lock while holding it.

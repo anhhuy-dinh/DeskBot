@@ -8,6 +8,7 @@
 
 #include "expressions.h"
 #include "ribbon.h"
+#include "talk_motion.h"
 #include "themes.h"
 
 namespace pet {
@@ -36,6 +37,10 @@ public:
     bool visible() const { return visible_; }
     // Draws a mouth under the eyes (eyes move up a little to make room).
     void SetMouthEnabled(bool enabled);
+    // Opens the mouth for speech, 0 (closed: the expression's own mouth) .. 1 (wide). The
+    // level is already smoothed (MouthEnvelope); it shows on the next frame as is. It also
+    // animates the eyes while speaking (TalkMotion: lift, stretch, a gentle rock, blinks).
+    void SetTalkLevel(float level);
 
 private:
     static constexpr int kMaxGlyphPts = 64;
@@ -85,6 +90,8 @@ private:
     EyeShape cur_left_{}, cur_right_{};
     MouthShape cur_mouth_{};
     bool mouth_enabled_ = true;
+    float talk_level_ = 0;
+    TalkMotion talk_motion_;
     lv_obj_t* mouth_line_ = nullptr;
     lv_obj_t* mouth_box_ = nullptr;   // clips mouth_fill_ to make a "D" grin
     lv_obj_t* mouth_fill_ = nullptr;
