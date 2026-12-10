@@ -28,6 +28,7 @@
 #include "sfx.h"
 #include "wifi_manager.h"
 #if CONFIG_PET_MUSE
+#include "muse/muse_glue.h"
 #include "muse/muse_pairing.h"
 #include "muse/muse_store.h"
 #endif
@@ -127,6 +128,8 @@ void PetController::Start(const PetHal& hal) {
     muse::SetConfirmPromptCallback([this](bool show) { muse_prompt_want_ = show ? 1 : 0; });
     muse::SetPairedCallback([this] { muse_paired_ = true; });
     if (!muse::IsPaired() && !muse::SdkToken().empty()) muse::StartPairing();
+    // The Muse chat session (its own PSRAM-stack task): connects once Wi-Fi is up.
+    if (muse::IsPaired()) muse::StartChat();
 #endif
     ESP_LOGI(TAG, "Pet started (theme=%s, sd=%d)", settings_.theme.c_str(), sd_mounted_);
 }
@@ -742,8 +745,14 @@ void PetController::ServiceMuse() {
             ui_.ShowPairPrompt(false);
         }
     }
+    if (muse::TakePairingRevoked()) {
+        // The account API found the device token revoked and erased the pairing.
+        ESP_LOGW(TAG, "Muse pairing revoked; pair again in the Muse app");
+        if (!muse::SdkToken().empty()) muse::StartPairing();
+    }
     if (muse_paired_.exchange(false)) {
         ESP_LOGI(TAG, "Muse paired");
+        muse::StartChat();  // or re-read the new pairing
         {
             DisplayLockGuard lock(hal_.display);
             hal_.display->eyes().React(Expression::Starstruck, 2500);

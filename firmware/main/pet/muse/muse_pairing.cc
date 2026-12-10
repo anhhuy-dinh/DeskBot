@@ -8,6 +8,7 @@
 #include <mutex>
 
 #include "ble_server.h"
+#include "muse_glue.h"
 #include "muse_provision.h"
 #include "muse_store.h"
 
@@ -68,6 +69,7 @@ void Forget() {
         ESP_LOGE(TAG, "Muse pairing not erased");
         return;
     }
+    ChatPairingChanged();  // the chat session drops its VM and stops connecting
     StartPairing();
 }
 

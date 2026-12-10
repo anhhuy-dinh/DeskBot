@@ -54,6 +54,12 @@ std::string NodeId();
 // any earlier binding is erased. On a failed write the partial binding is erased.
 bool SetDeviceKeyBinding(const device_key_binding_t* binding);
 bool HasDeviceKeyBinding();
+// config_device_key_state() + config_get_device_key/_id/bound_vm: ABSENT (no key),
+// PRESENT (*out filled), UNUSABLE (some of it stored but not readable or valid: such a
+// device connects nowhere rather than falling back to the keyless handshake). *out is
+// wiped unless PRESENT; the caller wipes it after use (device_key_wipe).
+enum class DeviceKeyState { kAbsent, kPresent, kUnusable };
+DeviceKeyState LoadDeviceKeyBinding(device_key_binding_t* out);
 bool MarkSetupComplete();
 bool SetupComplete();
 

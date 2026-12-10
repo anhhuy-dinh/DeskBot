@@ -44,6 +44,7 @@ extern "C" {
 #include "cJSON.h"
 #include "link_pairing.h"
 }
+#include "muse_glue.h"
 #include "muse_setup_wifi.h"
 #include "muse_store.h"
 #include "ssid_manager.h"
@@ -729,6 +730,9 @@ void FinishSetupResetWithGateHeld() {
     UiSetStatus("unpaired");
     ble_server_send_status("unpaired");
     link_pairing_reset();
+    // Every reset path (BLE unpair, Forget, a revoked token) ends here: the chat
+    // session re-reads the (now erased) pairing and drops its VM.
+    ChatPairingChanged();
 }
 
 bool ResetSetupWithGateHeld(const char* source) {
@@ -875,6 +879,18 @@ bool ResetSetup(const char* source) {
     if (ok && ble_server_has_connection()) ble_server_disconnect_client();
     OperationGateGive();
     return ok;
+}
+
+bool GateTake(int wait_ms, const char* operation) {
+    EnsureInit();
+    return OperationGateTake(pdMS_TO_TICKS(wait_ms), operation);
+}
+
+void GateGive() { OperationGateGive(); }
+
+bool ResetSetupGateHeld(const char* source) {
+    EnsureInit();
+    return ResetSetupWithGateHeld(source);
 }
 
 std::string StageText() {

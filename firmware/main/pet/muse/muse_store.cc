@@ -201,6 +201,30 @@ bool SetDeviceKeyBinding(const device_key_binding_t* binding) {
 
 bool HasDeviceKeyBinding() { return !ReadString("dev_key").empty(); }
 
+DeviceKeyState LoadDeviceKeyBinding(device_key_binding_t* out) {
+    device_key_wipe(out, sizeof(*out));
+    bool any = false;
+    for (const char* key : kDeviceKeyKeys) any = any || !KeyAbsent(key);
+    if (!any) return DeviceKeyState::kAbsent;
+    std::string key = ReadString("dev_key");
+    std::string id = ReadString("dev_key_id");
+    std::string vm = ReadString("bound_vm_id");
+    std::string kind = ReadString("bound_vm_kind");
+    bool ok = key.size() == DEVICE_KEY_B64_LEN(DEVICE_KEY_BYTES) &&
+              id.size() == DEVICE_KEY_B64_LEN(DEVICE_KEY_ID_BYTES) && device_key_vm_id_valid(vm.c_str()) &&
+              kind.size() <= DEVICE_VM_KIND_NAME_MAX && device_vm_kind_parse(kind.c_str(), &out->vm_kind) &&
+              device_key_b64_decode(key.c_str(), out->key, DEVICE_KEY_BYTES) &&
+              device_key_b64_decode(id.c_str(), out->key_id, DEVICE_KEY_ID_BYTES);
+    device_key_wipe(key.data(), key.size());
+    if (ok) {
+        snprintf(out->vm_id, sizeof(out->vm_id), "%s", vm.c_str());
+        snprintf(out->vm_kind_name, sizeof(out->vm_kind_name), "%s", kind.c_str());
+        return DeviceKeyState::kPresent;
+    }
+    device_key_wipe(out, sizeof(*out));
+    return DeviceKeyState::kUnusable;
+}
+
 bool ClearPairing() {
     // As the reference's config_unpair(): the endpoints first, the credentials, and
     // the setup marker last, once the rest is verifiably gone.

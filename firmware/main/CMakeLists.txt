@@ -1030,6 +1030,9 @@ if(CONFIG_BOARD_TYPE_DESKBOT_AMOLED_1_75)
         file(GLOB PET_MUSE_SOURCES
             ${CMAKE_CURRENT_SOURCE_DIR}/pet/muse/*.cc
             ${CMAKE_CURRENT_SOURCE_DIR}/pet/muse/*.c
+            # The chat session ported from the SDK's components/muse (the Voice PE's subset)
+            ${CMAKE_CURRENT_SOURCE_DIR}/pet/muse/chat/*.c
+            ${CMAKE_CURRENT_SOURCE_DIR}/pet/muse/chat/*.cpp
         )
         list(APPEND SOURCES ${PET_MUSE_SOURCES})
     endif()
@@ -1272,8 +1275,11 @@ idf_component_register(SRCS ${SOURCES}
                         # Muse port (CONFIG_PET_MUSE). Listed unconditionally: requirements
                         # are resolved before Kconfig values exist. Unused code is not linked.
                         noise_core
+                        noise_device_key_auth
                         network_proxy
                         secure_random
+                        esp_http_client
+                        esp-tls
                     )
 
 # Keep project-owned C++ on GNU C++23. ESP-IDF 6 may default to a newer
@@ -1287,6 +1293,22 @@ if(NOT CMAKE_BUILD_EARLY_EXPANSION)
         -Werror=alloca
         $<$<COMPILE_LANG_AND_ID:C,GNU>:-fstack-usage>
         $<$<COMPILE_LANG_AND_ID:CXX,GNU>:-fstack-usage>)
+endif()
+
+# The Muse chat port (pet/muse/chat, from the SDK's components/muse) includes its
+# headers by bare name, as in the SDK.
+if(NOT CMAKE_BUILD_EARLY_EXPANSION AND CONFIG_BOARD_TYPE_DESKBOT_AMOLED_1_75 AND CONFIG_PET_MUSE)
+    target_include_directories(${COMPONENT_LIB} PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/pet/muse
+        ${CMAKE_CURRENT_SOURCE_DIR}/pet/muse/chat)
+    # Kept as the SDK wrote them: they run on the chat session's 48 KB PSRAM stack,
+    # whose largest frames (JSON option parsing, the task loop) are 2-5 KB, and use
+    # snprintf truncation on purpose. Main's own limits stay for everything else.
+    file(GLOB PET_MUSE_CHAT_SOURCES
+        ${CMAKE_CURRENT_SOURCE_DIR}/pet/muse/chat/*.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/pet/muse/chat/*.cpp)
+    set_source_files_properties(${PET_MUSE_CHAT_SOURCES} PROPERTIES
+        COMPILE_OPTIONS "-Wframe-larger-than=6144;-Wno-error=format-truncation")
 endif()
 
 # Use target_compile_definitions to define the reported board identity

@@ -8,6 +8,8 @@
 //   muse token <t>     -> store the Muse SDK token (never echoed); muse status / muse forget-token
 //   muse pair | muse confirm | muse forget -> Muse BLE pairing: advertise, confirm the prompt
 //                         (bench: physical access), erase the Muse credentials
+//   muse vms | muse chat | muse say <text> -> the account's VMs (no tokens), the chat
+//                         session's state, a typed turn (reply logged with its timing)
 #include "pet_debug.h"
 
 #include <driver/usb_serial_jtag.h>
@@ -29,6 +31,13 @@
 #include "pet_controller.h"
 #include "pet_display.h"
 #if CONFIG_PET_MUSE
+#include <esp_timer.h>
+
+#include <atomic>
+#include <vector>
+
+#include "muse/muse_account.h"
+#include "muse/muse_glue.h"
 #include "muse/muse_pairing.h"
 #include "muse/muse_store.h"
 #endif
@@ -94,8 +103,93 @@ void PrintScan() {
 }
 
 #if CONFIG_PET_MUSE
+// `muse say`: when it was sent, and the reply so far. The reply callback runs on the
+// chat session's task (PSRAM stack): it only prints and appends, never touches flash.
+std::atomic<int64_t> g_say_start_us{0};
+int64_t g_say_first_text_us = 0;  // session task only
+std::string g_say_reply;          // session task only
+
+void OnMuseReply(muse::ReplyEvent ev, const char* text) {
+    int64_t start = g_say_start_us.load();
+    long long ms = start ? (esp_timer_get_time() - start) / 1000 : -1;
+    switch (ev) {
+        case muse::ReplyEvent::kSent:
+            g_say_reply.clear();
+            g_say_first_text_us = 0;
+            printf("MUSE say: sent (+%lld ms)\n", ms);
+            break;
+        case muse::ReplyEvent::kText:
+            if (!g_say_first_text_us) {
+                g_say_first_text_us = esp_timer_get_time();
+                printf("MUSE say: first reply text after %lld ms\n", ms);
+            }
+            if (text && g_say_reply.size() < 8192) g_say_reply += text;
+            break;
+        case muse::ReplyEvent::kFinal:
+            if (text) g_say_reply = text;
+            break;
+        case muse::ReplyEvent::kMessageDone:
+            g_say_reply += "\n";
+            break;
+        case muse::ReplyEvent::kDone:
+            printf("MUSE say: done in %lld ms; reply:\n%s\n", ms, g_say_reply.c_str());
+            g_say_reply.clear();
+            g_say_start_us = 0;
+            break;
+        case muse::ReplyEvent::kError:
+            printf("MUSE say: failed after %lld ms: %s\n", ms, text ? text : "?");
+            g_say_start_us = 0;
+            break;
+        default:
+            break;
+    }
+    fflush(stdout);
+}
+
+void PrintVms() {
+    std::vector<muse::account::VmSummary> vms;
+    std::string binding;
+    int64_t t0 = esp_timer_get_time();
+    int rc = muse::account::ListVms(&vms, &binding);
+    long long ms = (esp_timer_get_time() - t0) / 1000;
+    if (rc < 0) {
+        printf("MUSE vms: failed (%d) after %lld ms\n", rc, ms);
+        return;
+    }
+    printf("MUSE vms: %d in %lld ms (device key: %s)\n", rc, ms, binding.c_str());
+    for (const auto& vm : vms) {
+        // An id prefix is enough to tell them apart; tokens are never kept here.
+        std::string id = vm.id.size() > 12 ? vm.id.substr(0, 12) + "..." : vm.id;
+        printf("MUSE vm %-15s \"%s\"%s%s%s%s\n", id.c_str(), vm.name.c_str(), vm.is_default ? " default" : "",
+               vm.setup ? " setup" : "", vm.bound ? " bound" : "", vm.target ? " <- chat" : "");
+    }
+}
+
+void Say(const std::string& text) {
+    if (text.empty()) {
+        printf("usage: muse say <text>\n");
+        return;
+    }
+    if (!muse::IsPaired()) {
+        printf("MUSE say: not paired\n");
+        return;
+    }
+    if (!muse::ChatStarted()) muse::StartChat();
+    static bool callback_set = false;
+    if (!callback_set) {
+        muse::SetReplyCallback(OnMuseReply);
+        callback_set = true;
+    }
+    g_say_start_us = esp_timer_get_time();
+    printf("MUSE say: %u bytes, chat %s\n", (unsigned)text.size(), muse::ChatStatusLine().c_str());
+    if (!muse::SendText(text)) {
+        printf("MUSE say: chat not running\n");
+        g_say_start_us = 0;
+    }
+}
+
 // "muse token <t>" | "muse status" | "muse forget-token" | "muse pair" | "muse confirm" |
-// "muse forget". No secret is ever printed.
+// "muse forget" | "muse vms" | "muse chat" | "muse say <text>". No secret is ever printed.
 void HandleMuse(const std::string& a) {
     size_t sp = a.find(' ');
     std::string sub = a.substr(0, sp);
@@ -108,6 +202,7 @@ void HandleMuse(const std::string& a) {
     } else if (sub == "status") {
         printf("MUSE token: %s\n", muse::Fingerprint(muse::SdkToken()).c_str());
         printf("MUSE %s\n", muse::StatusLine().c_str());
+        printf("MUSE chat: %s\n", muse::ChatStatusLine().c_str());
     } else if (sub == "pair") {
         muse::StartPairing();
         printf("MUSE %s\n", muse::StatusLine().c_str());
@@ -116,9 +211,15 @@ void HandleMuse(const std::string& a) {
     } else if (sub == "forget") {
         muse::Forget();
         printf("MUSE %s\n", muse::StatusLine().c_str());
+    } else if (sub == "vms") {
+        PrintVms();
+    } else if (sub == "chat") {
+        printf("MUSE chat: %s\n", muse::ChatStatusLine().c_str());
+    } else if (sub == "say") {
+        Say(rest);
     } else {
         printf("usage: muse token <mgst_...> | muse status | muse forget-token | muse pair | muse confirm | "
-               "muse forget\n");
+               "muse forget | muse vms | muse chat | muse say <text>\n");
     }
 }
 #endif

@@ -749,6 +749,22 @@ config PET_MUSE
         Replies are spoken on the device. Needs a Muse SDK token, set at run
         time with the console command `muse token`; it is never built in.
 
+# Settings the ported Muse SDK code reads (see components/MUSE_NOTICE.md). No prompts.
+config MUSE_HATCH_COMPACT_BUFFERS
+    bool
+    default y if PET_MUSE
+    help
+        The Muse chat session's smaller buffers (2 s of mic backlog, 1 s of reply
+        pacing), as the SDK's 2 MB-PSRAM boards: DeskBot has no MP3 reply speech.
+
+config HOMEHUB_SNTP_SERVER
+    string
+    default "time.facebook.com"
+    help
+        Compiled into the vendored noise_device_key_auth component (its trusted
+        time). Unused: DeskBot is built without device-key authentication
+        (HOMEHUB_DEVICE_KEY_AUTH unset), so nothing starts SNTP for it.
+
 menu "Ethernet Configuration"
     depends on XIAOZHI_NETWORK_ETHERNET
 

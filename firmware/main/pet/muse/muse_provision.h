@@ -37,6 +37,16 @@ bool ConfirmPress(int64_t pressed_after_us);
 // erase failed.
 bool ResetSetup(const char* source);
 
+// The setup-operation gate (operation_gate_take/give in app.c): setup, unpair and
+// the account calls that read or replace the device tokens (muse_account.cc) take
+// it. Up to wait_ms; true once held, and each true is given back.
+bool GateTake(int wait_ms, const char* operation);
+void GateGive();
+// As ResetSetup(), for a caller that holds the gate (a revoked device token,
+// muse_account.cc). Sends the "unpaired" BLE status (a no-op with BLE off) and
+// tells the chat session (ChatPairingChanged).
+bool ResetSetupGateHeld(const char* source);
+
 // For StatusLine(): the setup stage and the last UI status word.
 std::string StageText();
 

@@ -4,6 +4,7 @@ components/*
 !components/noise_core/
 !components/network_proxy/
 !components/secure_random/
+!components/noise_device_key_auth/
 !components/MUSE_NOTICE.md
 managed_components/
 build/
