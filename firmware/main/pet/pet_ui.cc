@@ -13,11 +13,12 @@
 #include "expressions.h"
 #include "themes.h"
 #include "honeycomb.h"
+#include "time_zones.h"
 
 namespace pet {
 namespace {
 
-const char* kScreenNames[] = {"eyes", "menu", "clock", "dice", "coin", "ttt", "settime", "alarmset", "alarm", "timer", "pomodoro", "countdown", "apps", "themes"};
+const char* kScreenNames[] = {"eyes", "menu", "clock", "dice", "coin", "ttt", "settime", "alarmset", "alarm", "timer", "pomodoro", "countdown", "apps", "themes", "timezone"};
 constexpr int kScreenCount = sizeof(kScreenNames) / sizeof(kScreenNames[0]);
 constexpr int kFirstYear = 2025, kYearCount = 16;
 
@@ -237,9 +238,10 @@ void PetUi::GestureCb(lv_event_t* e) {
     // The galleries slide back the way they came; an app swipes right back to the apps.
     // Settings pages ignore swipes (their sliders and rollers move sideways).
     if (cur == Screen::Apps && dir == LV_DIR_RIGHT) to = Screen::Eyes;
+    else if (cur == Screen::Clock && (dir == LV_DIR_BOTTOM || dir == LV_DIR_RIGHT)) to = ui->clock_from_;
     else if (cur == Screen::Themes && dir == LV_DIR_LEFT) to = Screen::Eyes;
     else if (dir == LV_DIR_RIGHT &&
-             (cur == Screen::Clock || cur == Screen::AlarmSet || cur == Screen::Timer || cur == Screen::Pomodoro ||
+             (cur == Screen::AlarmSet || cur == Screen::Timer || cur == Screen::Pomodoro ||
               cur == Screen::Dice || cur == Screen::Coin || cur == Screen::TicTacToe))
         to = Screen::Apps;
     if (to == cur) return;
@@ -260,7 +262,7 @@ void PetUi::SetAccent(uint32_t rgb) {
     }
     ttt_busy_ = false;
     theme_icons_.clear();
-    for (lv_obj_t** page : {&apps_, &themes_, &menu_, &clock_, &dice_, &coin_, &ttt_, &settime_, &alarmset_, &ring_, &timer_, &pomo_page_, &count_}) {
+    for (lv_obj_t** page : {&apps_, &themes_, &tz_page_, &menu_, &clock_, &dice_, &coin_, &ttt_, &settime_, &alarmset_, &ring_, &timer_, &pomo_page_, &count_}) {
         if (*page) {
             lv_obj_delete_async(*page);
             *page = nullptr;
@@ -317,7 +319,8 @@ lv_obj_t* PetUi::AddBackButton(lv_obj_t* page, Screen target) {
 }
 
 void PetUi::Show(Screen s) {
-    lv_obj_t* pages[] = {apps_, themes_, menu_, clock_, dice_, coin_, ttt_, settime_, alarmset_, ring_, timer_, pomo_page_, count_};
+    Screen from = current_;
+    lv_obj_t* pages[] = {apps_, themes_, tz_page_, menu_, clock_, dice_, coin_, ttt_, settime_, alarmset_, ring_, timer_, pomo_page_, count_};
     for (lv_obj_t* p : pages) {
         if (p) lv_obj_add_flag(p, LV_OBJ_FLAG_HIDDEN);
     }
@@ -342,8 +345,15 @@ void PetUi::Show(Screen s) {
             RefreshMenu();
             page = menu_;
             break;
+        case Screen::TimeZone:
+            if (!tz_page_) BuildTimeZone();
+            lv_roller_set_selected(tz_roller_, NearestTimeZone(ctl_->settings().tz_min), LV_ANIM_OFF);
+            page = tz_page_;
+            break;
         case Screen::Clock:
+            if (from != Screen::Clock) clock_from_ = from == Screen::Apps ? Screen::Apps : Screen::Eyes;
             if (!clock_) BuildClock();
+            lv_obj_set_user_data(clock_back_, reinterpret_cast<void*>(static_cast<intptr_t>(clock_from_)));
             UpdateClock();
             page = clock_;
             break;
@@ -528,10 +538,6 @@ void PetUi::BuildMenu() {
     lv_label_set_text_fmt(title, "%s settings", ctl_->settings().name.c_str());
     lv_obj_set_style_text_color(title, lv_color_hex(accent_), 0);
 
-    theme_btn_label_ = lv_obj_get_child(AddButton(menu_, "Theme", [](lv_event_t* e) {
-        From(e)->Show(Screen::Themes);
-    }), 0);
-
     auto add_slider = [this](const char* name, int value, lv_event_cb_t cb) {
         lv_obj_t* row = Plain(menu_);
         lv_obj_set_size(row, 300, 70);
@@ -577,8 +583,8 @@ void PetUi::BuildMenu() {
         From(e)->ctl_->CycleNapMinutes();
     }), 0);
     AddButton(menu_, "Set time", [](lv_event_t* e) { From(e)->Show(Screen::SetTime); });
-    alarm_btn_label_ = lv_obj_get_child(AddButton(menu_, "Alarm", [](lv_event_t* e) {
-        From(e)->Show(Screen::AlarmSet);
+    tz_btn_label_ = lv_obj_get_child(AddButton(menu_, "Time zone", [](lv_event_t* e) {
+        From(e)->Show(Screen::TimeZone);
     }), 0);
     AddButton(menu_, "Wi-Fi setup", [](lv_event_t* e) { From(e)->ctl_->RequestWifiConfig(); });
 #if CONFIG_PET_MUSE
@@ -605,8 +611,6 @@ void PetUi::RefreshMenu() {
     if (!menu_) return;
     const auto& s = ctl_->settings();
     char buf[48];
-    snprintf(buf, sizeof(buf), "Theme: %s", s.theme.c_str());
-    lv_label_set_text(theme_btn_label_, buf);
     lv_label_set_text(sound_btn_label_, s.sound ? "Sound: on" : "Sound: off");
     snprintf(buf, sizeof(buf), "Rotate: %d" LV_SYMBOL_REFRESH, s.rotation);
     lv_label_set_text(rotate_btn_label_, buf);
@@ -616,9 +620,8 @@ void PetUi::RefreshMenu() {
     if (s.nap_minutes > 0) snprintf(buf, sizeof(buf), "Wake after: %d min", s.nap_minutes);
     else snprintf(buf, sizeof(buf), "Wake after: never");
     lv_label_set_text(nap_btn_label_, buf);
-    if (s.alarm_on) snprintf(buf, sizeof(buf), LV_SYMBOL_BELL " Alarm: %02d:%02d", s.alarm_hour, s.alarm_minute);
-    else snprintf(buf, sizeof(buf), LV_SYMBOL_BELL " Alarm: off");
-    lv_label_set_text(alarm_btn_label_, buf);
+    snprintf(buf, sizeof(buf), "Time zone: %s", TimeZoneLabel(s.tz_min).c_str());
+    lv_label_set_text(tz_btn_label_, buf);
     lv_slider_set_value(bright_slider_, s.brightness, LV_ANIM_OFF);
     lv_slider_set_value(volume_slider_, s.volume, LV_ANIM_OFF);
 #if CONFIG_PET_MUSE
@@ -627,6 +630,32 @@ void PetUi::RefreshMenu() {
         lv_label_set_text(muse_btn_label_, ctl_->MusePaired() ? "Muse: paired" : "Muse: pair");
     }
 #endif
+}
+
+// ---------------------------------------------------------------- time zone
+
+void PetUi::BuildTimeZone() {
+    tz_page_ = NewPage();
+    lv_obj_t* title = lv_label_create(tz_page_);
+    lv_label_set_text(title, "Time zone");
+    lv_obj_set_style_text_color(title, lv_color_hex(accent_), 0);
+    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 50);
+    std::string options;
+    for (int i = 0; i < TimeZoneCount(); ++i) {
+        if (i) options += "\n";
+        options += TimeZoneLabel(TimeZoneOffset(i)) + "  " + TimeZoneCity(i);
+    }
+    tz_roller_ = MakeRoller(tz_page_, options.c_str(), 300, 0, 0, false);
+    lv_roller_set_visible_row_count(tz_roller_, 4);
+    lv_obj_align(tz_roller_, LV_ALIGN_CENTER, 0, 4);
+    lv_obj_t* save = AddButton(tz_page_, "Save", [](lv_event_t* e) {
+        auto ui = From(e);
+        ui->ctl_->SetTimeZone(TimeZoneOffset(static_cast<int>(lv_roller_get_selected(ui->tz_roller_))));
+        ui->ctl_->PlaySfx(Sound::Happy);
+        ui->Show(Screen::Clock);  // shows the new local time
+    }, 150, 56);
+    lv_obj_align(save, LV_ALIGN_BOTTOM_MID, 0, -40);
+    AddBackButton(tz_page_, Screen::Menu);
 }
 
 // ---------------------------------------------------------------- clock
@@ -652,7 +681,7 @@ void PetUi::BuildClock() {
     lv_obj_set_style_text_font(clock_batt_, &lv_font_montserrat_28, 0);
     lv_obj_align(clock_batt_, LV_ALIGN_CENTER, 0, 120);
 
-    AddBackButton(clock_);
+    clock_back_ = AddBackButton(clock_, clock_from_);
 
     clock_timer_ = lv_timer_create([](lv_timer_t* t) {
         static_cast<PetUi*>(lv_timer_get_user_data(t))->UpdateClock();
@@ -667,7 +696,7 @@ void PetUi::UpdateClock() {
     char buf[48];
     if (t.tm_year < 124) {
         lv_label_set_text(clock_time_, "--:--");
-        lv_label_set_text(clock_date_, "Menu > Set time");
+        lv_label_set_text(clock_date_, "Settings > Set time");
     } else {
         strftime(buf, sizeof(buf), "%H:%M", &t);
         lv_label_set_text(clock_time_, buf);

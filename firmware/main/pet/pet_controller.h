@@ -59,6 +59,7 @@ struct PetSettings {
     bool alarm_on = false;
     int alarm_hour = 7;
     int alarm_minute = 0;
+    int tz_min = 0;         // time zone, minutes east of UTC (fixed offset, no DST)
 };
 
 class PetController {
@@ -89,6 +90,8 @@ public:
     void SetRotation(int degrees_cw);
     void CycleRotation() { SetRotation(settings_.rotation + 90); }
     void SetTime(int64_t epoch_s, int tz_offset_min);
+    // Changes the time zone only: the clock keeps the same instant, so local time moves.
+    void SetTimeZone(int tz_offset_min);
     // Sets the clock from the on-device time picker (local time); saved to the RTC.
     void SetLocalTime(int year, int month, int day, int hour, int minute);
     void SetMouth(bool on);

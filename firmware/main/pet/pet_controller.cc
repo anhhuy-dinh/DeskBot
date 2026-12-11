@@ -93,8 +93,7 @@ void PetController::Start(const PetHal& hal) {
 
     rtc_ = std::make_unique<Pcf85063>(hal_.i2c_bus);
     {
-        Settings s(kSettingsNs);
-        ApplyTz(s.GetInt("tz_min", 0));
+        ApplyTz(settings_.tz_min);
     }
     if (rtc_->LoadSystemTime()) ESP_LOGI(TAG, "Time restored from RTC");
 
@@ -160,6 +159,7 @@ void PetController::LoadSettings() {
     settings_.alarm_on = s.GetBool("alarm_on", settings_.alarm_on);
     settings_.alarm_hour = s.GetInt("alarm_h", settings_.alarm_hour);
     settings_.alarm_minute = s.GetInt("alarm_m", settings_.alarm_minute);
+    settings_.tz_min = std::clamp<int>(s.GetInt("tz_min", 0), -14 * 60, 14 * 60);
     alarm_.Set(settings_.alarm_on, settings_.alarm_hour, settings_.alarm_minute);
     settings_.brightness = Settings("display").GetInt("brightness", 75);
     if (auto codec = Board::GetInstance().GetAudioCodec()) settings_.volume = codec->output_volume();
@@ -366,10 +366,23 @@ void PetController::SetRotation(int degrees_cw) {
 void PetController::SetTime(int64_t epoch_s, int tz_offset_min) {
     struct timeval tv = {.tv_sec = static_cast<time_t>(epoch_s), .tv_usec = 0};
     settimeofday(&tv, nullptr);
-    Settings(kSettingsNs, true).SetInt("tz_min", tz_offset_min);
-    ApplyTz(tz_offset_min);
+    SetTimeZone(tz_offset_min);
     if (rtc_) rtc_->SaveSystemTime();
     ESP_LOGI(TAG, "Time set (tz %+d min)", tz_offset_min);
+}
+
+void PetController::SetTimeZone(int tz_offset_min) {
+    tz_offset_min = std::clamp<int>(tz_offset_min, -14 * 60, 14 * 60);
+    {
+        std::lock_guard<std::mutex> g(state_mutex_);
+        settings_.tz_min = tz_offset_min;
+    }
+    Settings(kSettingsNs, true).SetInt("tz_min", tz_offset_min);
+    ApplyTz(tz_offset_min);
+    if (hal_.display) {
+        DisplayLockGuard lock(hal_.display);
+        ui_.RefreshMenu();
+    }
 }
 
 void PetController::SetLocalTime(int year, int month, int day, int hour, int minute) {
@@ -664,14 +677,19 @@ void PetController::HandleGesture(TouchGesture g, uint32_t now) {
             ui_.Show(Screen::Themes);
             break;
         }
-        case TouchGesture::SwipeUp:
+        case TouchGesture::SwipeUp: {  // the clock slides up; swipe down to go back
+            PlaySfx(Sound::Pop);
+            DisplayLockGuard lock(hal_.display);
+            ui_.Show(Screen::Clock);
+            break;
+        }
         case TouchGesture::SwipeDown: {
             {
                 std::lock_guard<std::mutex> g(state_mutex_);
                 mood_.OnStimulus(Stimulus::Tap, now);
             }
             DisplayLockGuard lock(hal_.display);
-            hal_.display->eyes().LookAt(0, g == TouchGesture::SwipeUp ? -1.0f : 1.0f, 900);
+            hal_.display->eyes().LookAt(0, 1.0f, 900);
             break;
         }
         case TouchGesture::None: break;

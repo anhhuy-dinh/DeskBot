@@ -10,6 +10,7 @@
 #include "mood.h"
 #include "wifi_args.h"
 #include "honeycomb.h"
+#include "time_zones.h"
 #include "sfx.h"
 #include "alarm.h"
 #include "timer_clock.h"
@@ -264,6 +265,23 @@ static void TestNap() {
     CHECK(!IsNightHour(7, 22, 7) && !IsNightHour(12, 22, 7) && !IsNightHour(21, 22, 7));
     CHECK(IsNightHour(2, 1, 5) && !IsNightHour(5, 1, 5) && !IsNightHour(0, 1, 5));
     CHECK(!IsNightHour(3, 0, 0));
+}
+
+static void TestTimeZones() {
+    CHECK(TimeZoneLabel(0) == "UTC");
+    CHECK(TimeZoneLabel(420) == "UTC+7");
+    CHECK(TimeZoneLabel(-210) == "UTC-3:30");
+    CHECK(TimeZoneLabel(345) == "UTC+5:45");
+    // Sorted west to east, every offset distinct, and each one finds itself.
+    for (int i = 0; i < TimeZoneCount(); ++i) {
+        if (i > 0) CHECK(TimeZoneOffset(i) > TimeZoneOffset(i - 1));
+        CHECK(NearestTimeZone(TimeZoneOffset(i)) == i);
+        CHECK(TimeZoneCity(i)[0] != 0);
+    }
+    CHECK(TimeZoneOffset(NearestTimeZone(0)) == 0);
+    CHECK(TimeZoneOffset(NearestTimeZone(425)) == 420);  // odd values snap to the nearest
+    CHECK(TimeZoneOffset(NearestTimeZone(-2000)) == -720);
+    CHECK(TimeZoneOffset(NearestTimeZone(2000)) == 840);
 }
 
 static void TestHoneycomb() {
@@ -903,6 +921,7 @@ int main() {
     TestNap();
     TestWifiArgs();
     TestHoneycomb();
+    TestTimeZones();
     TestTtsStream();
     TestPlayoutGate();
     TestSplitFirstSentence();

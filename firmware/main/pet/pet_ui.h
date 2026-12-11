@@ -21,6 +21,7 @@ enum class Screen : uint8_t {
     Eyes, Menu, Clock, Dice, Coin, TicTacToe, SetTime, AlarmSet, Alarm, Timer, Pomodoro, Countdown,
     Apps,    // swipe left on the face: round app icons in a honeycomb, tap one to open it
     Themes,  // swipe right on the face: a little face per theme, tap one to wear it
+    TimeZone,
 };
 
 const char* ScreenName(Screen s);
@@ -66,6 +67,7 @@ private:
     void BuildThemes();
     void MarkCurrentTheme();
     void BuildMenu();
+    void BuildTimeZone();
     void BuildClock();
     void BuildSetTime();
     void BuildAlarmSet();
@@ -122,13 +124,14 @@ private:
     std::vector<lv_obj_t*> theme_icons_;
 
     lv_obj_t* menu_ = nullptr;
-    lv_obj_t* theme_btn_label_ = nullptr;
     lv_obj_t* sound_btn_label_ = nullptr;
     lv_obj_t* rotate_btn_label_ = nullptr;
     lv_obj_t* mouth_btn_label_ = nullptr;
     lv_obj_t* sleep_btn_label_ = nullptr;
     lv_obj_t* nap_btn_label_ = nullptr;
-    lv_obj_t* alarm_btn_label_ = nullptr;
+    lv_obj_t* tz_btn_label_ = nullptr;
+    lv_obj_t* tz_page_ = nullptr;
+    lv_obj_t* tz_roller_ = nullptr;
     lv_obj_t* muse_btn_label_ = nullptr;
     bool muse_forget_armed_ = false;  // a paired "Muse" button needs a second tap to forget
     lv_obj_t* bright_slider_ = nullptr;
@@ -138,6 +141,8 @@ private:
     lv_obj_t* clock_time_ = nullptr;
     lv_obj_t* clock_date_ = nullptr;
     lv_obj_t* clock_batt_ = nullptr;
+    lv_obj_t* clock_back_ = nullptr;           // its arrow: back to where the clock came from
+    Screen clock_from_ = Screen::Eyes;         // the face (swipe up) or the apps
     lv_timer_t* clock_timer_ = nullptr;
 
     lv_obj_t* settime_ = nullptr;
