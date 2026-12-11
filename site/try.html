@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; font-src 'self'; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Try DeskBot in your browser</title>
+<meta name="description" content="Play with a simulated DeskBot screen: tap, stroke, swipe through the apps and themes, and see how the real bot behaves.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img class="brand-face" src="img/face-neutral.jpg" alt="" width="36" height="36"><span>DeskBot</span></a>
+    <nav class="site-nav" aria-label="Main"><ul><li><a href="index.html">Home</a></li><li><a href="try.html" aria-current="page">Try it</a></li><li><a href="install.html">Flash</a></li><li><a href="setup.html">Setup</a></li><li><a href="use.html">Use</a></li><li><a href="help.html">Help</a></li></ul></nav>
+  </div>
+</header>
+<main id="main" class="wrap sim-main">
+<div class="sim-intro">
+  <h1>Try it here.</h1>
+  <p class="lead">This is DeskBot&rsquo;s round screen, running in your browser. Touch it like the real one.</p>
+</div>
+
+<div class="sim-layout">
+  <div class="sim-device">
+    <canvas id="sim-screen" class="sim-screen" width="466" height="466" tabindex="0" role="application"
+      aria-label="DeskBot screen: Face" aria-describedby="sim-keys"></canvas>
+    <div class="sim-controls">
+      <button type="button" id="sim-sound" class="secondary" aria-pressed="true">Sound on</button>
+      <button type="button" id="sim-reset" class="secondary">Back to the face</button>
+    </div>
+    <p id="sim-transcript" class="sim-transcript" aria-live="polite"></p>
+  </div>
+
+  <ul class="sim-gestures">
+    <li><strong>Tap</strong><span>A reaction</span></li>
+    <li><strong>Double-tap</strong><span>Talk (a demo reply)</span></li>
+    <li><strong>Stroke back and forth</strong><span>Pet it</span></li>
+    <li><strong>Hold 5&nbsp;s</strong><span>Settings</span></li>
+    <li><strong>Swipe left</strong><span>Apps</span></li>
+    <li><strong>Swipe right</strong><span>Themes</span></li>
+    <li><strong>Swipe up</strong><span>Clock</span></li>
+    <li><strong>Arrow</strong><span>Back</span></li>
+  </ul>
+</div>
+
+<p id="sim-keys" class="sim-note">Keyboard: arrow keys swipe, Enter taps, T talks, Esc goes back to the face.
+Leave it alone and it gets bored, yawns and naps (faster here: a minute of the bot&rsquo;s sleep setting is 10&nbsp;s).
+The talk demo shows a fixed reply, read by your browser&rsquo;s voice; it never uses your microphone. On the real bot, Muse answers what you say.</p>
+<p class="sr-only" id="sim-live" aria-live="polite"></p>
+
+<div class="next"><a class="btn" href="install.html">Install it on your board</a></div>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Free and open source (MIT) &middot; <a href="https://github.com/anhhuy-dinh/DeskBot">GitHub</a></p>
+    <p>Not affiliated with Waveshare, Espressif, Meta or Google.</p>
+  </div>
+</footer>
+<script src="sim.js" defer></script>
+</body>
+</html>

@@ -34,6 +34,8 @@ No tools, no code: open **[anhhuy-dinh.github.io/DeskBot](https://anhhuy-dinh.gi
 
 Web Serial works in desktop Chrome, Edge and Opera only (not Safari, Firefox or phones).
 
+🎮 No board yet? **[Try it in your browser](https://anhhuy-dinh.github.io/DeskBot/try.html)**: a simulated screen with the same faces, gestures, apps and themes.
+
 ---
 
 ## ✨ Highlights
@@ -84,6 +86,7 @@ Web Serial works in desktop Chrome, Edge and Opera only (not Safari, Firefox or 
 | ✋ **Hold 5 s** | ⚙️ Opens the settings (a ring fills while you hold) |
 | ⬅️ **Swipe left** | 📱 All apps, as round icons: tap one to open it |
 | ➡️ **Swipe right** | 🎨 All themes, as little faces: tap one to wear it |
+| ⬆️ **Swipe up** | 🕒 The clock (swipe down to go back) |
 | ‹ **Arrow** | Back (or swipe right inside an app) |
 | 🔘 **BOOT button** | 🏠 Back to the face · hold it for Wi-Fi setup |
 
@@ -130,10 +133,10 @@ Web Serial works in desktop Chrome, Edge and Opera only (not Safari, Firefox or 
 
 Hold the face for **5 s**, or tap ⚙️ in the apps, to open:
 
-- 🎨 Theme · 🔆 Brightness · 🔊 Volume · 🔈 Sound
+- 🔆 Brightness · 🔊 Volume · 🔈 Sound
 - 🔄 Rotate (0 / 90 / 180 / 270°)
 - 👄 Mouth on/off · 💤 Sleep after · 🌅 Wake after (nap length)
-- 🕒 Set time · ⏰ Alarm
+- 🕒 Set time · 🌍 Time zone (UTC offset, with a city for each)
 - 📶 Wi-Fi setup · 🗣️ Muse (pair / forget)
 
 <br clear="right">

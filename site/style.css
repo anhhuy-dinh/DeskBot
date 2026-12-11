@@ -477,3 +477,34 @@ summary::before { border: 0; }
 .requirements .need li { display: list-item; padding-left: .25rem; margin-bottom: .5rem; }
 .requirements .need li:last-child { margin-bottom: 0; }
 .requirements .need li::marker { color: var(--text); }
+
+/* ---- simulator (try.html) ---- */
+.sim-main { padding-bottom: 48px; }
+.sim-intro { text-align: center; margin: 8px auto 20px; }
+.sim-intro .lead { margin: 0 auto; max-width: 34em; }
+.sim-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 300px); gap: 40px; align-items: center; max-width: 920px; margin: 0 auto; }
+.sim-device { text-align: center; }
+.sim-screen {
+  display: block; width: min(100%, 440px); height: auto; aspect-ratio: 1; margin: 0 auto;
+  border-radius: 50%; border: 14px solid #283138; background: #000;
+  box-shadow: 0 30px 50px -26px #15293790;
+  touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer;
+}
+.sim-screen:focus-visible { outline: 3px solid var(--accent); outline-offset: 6px; }
+.sim-controls { display: flex; gap: 10px; justify-content: center; margin-top: 18px; flex-wrap: wrap; }
+.sim-controls button { padding: 10px 18px; font-size: 0.85rem; }
+.sim-transcript { min-height: 3.2em; margin: 14px auto 0; max-width: 28em; color: var(--muted); font-size: 0.9rem; }
+.sim-gestures { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.sim-gestures li { display: flex; justify-content: space-between; gap: 12px; padding: 12px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); font-size: 0.85rem; }
+.sim-gestures strong { color: var(--text); }
+.sim-gestures span { color: var(--muted); text-align: right; }
+.sim-note { max-width: 46em; margin: 28px auto 0; color: var(--muted); font-size: 0.8rem; text-align: center; }
+.sim-main .next { justify-content: center; }
+@media (max-width: 760px) {
+  .sim-layout { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .sim-screen { border-width: 10px; }
+  .sim-gestures { grid-template-columns: 1fr 1fr; }
+  .sim-gestures li { flex-direction: column; gap: 2px; }
+  .sim-gestures span { text-align: left; }
+}
+.try-link { margin: 14px 0 0; font-weight: 600; }
