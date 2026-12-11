@@ -21,7 +21,16 @@
 <main id="main" class="wrap home-main">
 <section class="software-hero" aria-labelledby="hero-title">
   <div class="product-preview">
-    <img class="product-face" src="img/face-neutral.jpg" alt="DeskBot’s orange eyes and smile" width="466" height="466">
+    <svg class="product-face live-face" id="live-face" viewBox="0 0 466 466" width="466" height="466" role="img" aria-label="DeskBot’s face: orange eyes that follow your cursor, and a smile">
+      <rect width="466" height="466" fill="#000"/>
+      <g id="lf-cheeks" opacity="0"><ellipse cx="120" cy="330" rx="30" ry="14" fill="#ff6a3d" opacity=".5"/><ellipse cx="346" cy="330" rx="30" ry="14" fill="#ff6a3d" opacity=".5"/></g>
+      <g id="lf-eyes">
+        <g id="lf-eye-l"><rect x="98" y="158" width="115" height="150" rx="24" fill="#b2482a"/><rect x="92" y="152" width="115" height="150" rx="24" fill="#ff6a3d"/><circle class="lf-glint" cx="124" cy="181" r="9" fill="#f6e3d6"/></g>
+        <g id="lf-eye-r"><rect x="298" y="158" width="115" height="150" rx="24" fill="#b2482a"/><rect x="292" y="152" width="115" height="150" rx="24" fill="#ff6a3d"/><circle class="lf-glint" cx="326" cy="181" r="9" fill="#f6e3d6"/></g>
+      </g>
+      <path id="lf-mouth" d="M208 346 Q244 358 280 346" fill="none" stroke="#ff6a3d" stroke-width="8" stroke-linecap="round"/>
+      <ellipse id="lf-o" cx="244" cy="352" rx="0" ry="0" fill="#ff6a3d"/>
+    </svg>
   </div>
   <div class="software-intro">
     <h1 id="hero-title">Make it a DeskBot.</h1>
@@ -57,5 +66,6 @@
     <p>Not affiliated with Waveshare, Espressif, Meta or Google.</p>
   </div>
 </footer>
+<script src="face.js" defer></script>
 </body>
 </html>

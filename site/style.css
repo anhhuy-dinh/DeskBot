@@ -351,6 +351,7 @@ h3 { font-size: 1.15rem; font-weight: 650; }
 .btn.big, button.big { font-size: 1rem; padding: 16px 24px; }
 .software-hero, .install-workspace { display: grid; grid-template-columns: .85fr 1.15fr; align-items: center; gap: 64px; padding: 64px 0 80px; }
 .product-preview { text-align: center; padding: 32px 0; }
+.live-face { cursor: pointer; overflow: hidden; touch-action: manipulation; }
 .product-face { width: min(100%, 320px); height: auto; display: block; margin: 0 auto; border-radius: 50%; border: 10px solid #283138; box-shadow: 0 24px 40px -24px #15293765; }
 .software-intro h1, .install-controls h1 { margin: 0 0 20px; }
 .lead { font-size: 1.125rem; line-height: 1.75; max-width: 46ch; }
