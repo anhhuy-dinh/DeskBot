@@ -19,15 +19,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  # Two jobs, like GitHub's own Pages template: if the deploy fails (it can, on GitHub's
+  # side), "Re-run failed jobs" re-runs only the deploy and reuses the one upload. A
+  # single job would upload a second "github-pages" artifact and the deploy refuses that.
+  build:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      pages: read  # configure-pages reads the site's Pages settings
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,5 +39,16 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
