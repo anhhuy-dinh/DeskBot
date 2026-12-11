@@ -3,104 +3,53 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<title>DeskBot: install it from your browser</title>
+<title>DeskBot — install and set up</title>
 <meta name="description" content="Install DeskBot, an expressive desk pet for the Waveshare ESP32-S3 1.75-inch round AMOLED board, from your browser.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="home">
 <a class="skip" href="#main">Skip to content</a>
 <header class="site-header">
   <div class="wrap">
-    <a class="brand" href="index.html"><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><circle cx="20" cy="20" r="18.5" fill="#05070d" stroke="#2b3656" stroke-width="2"/><rect x="9.5" y="12.5" width="8.5" height="13" rx="4" fill="#2ec4ff"/><rect x="22" y="12.5" width="8.5" height="13" rx="4" fill="#2ec4ff"/></svg><span>DeskBot</span></a>
+    <a class="brand" href="index.html"><img class="brand-face" src="img/face-neutral.jpg" alt="" width="36" height="36"><span>DeskBot</span></a>
     <nav class="site-nav" aria-label="Main"><ul><li><a href="index.html" aria-current="page">Home</a></li><li><a href="install.html">Flash</a></li><li><a href="setup.html">Setup</a></li><li><a href="use.html">Use</a></li><li><a href="help.html">Help</a></li></ul></nav>
   </div>
 </header>
-<main id="main" class="wrap">
-<section class="hero">
-  <svg class="bot" viewBox="0 0 200 200" role="img" aria-labelledby="face-t">
-  <title id="face-t">DeskBot's face, blinking and looking around</title>
-  <circle class="rim" cx="100" cy="100" r="94"/>
-  <g class="look">
-    <rect class="eye" x="52" y="56" width="38" height="62" rx="19"/>
-    <rect class="eye" x="110" y="56" width="38" height="62" rx="19"/>
-  </g>
-  <ellipse class="cheek" cx="50" cy="132" rx="13" ry="7"/>
-  <ellipse class="cheek" cx="150" cy="132" rx="13" ry="7"/>
-  <path class="mouth" d="M89 142q11 9 22 0"/>
-</svg>
-  <div>
-    <h1>Meet DeskBot</h1>
-    <p class="lead">A tiny desk pet with big eyes. Install it from your browser.</p>
-    <p class="actions"><a class="btn big" href="#steps">Get started</a></p>
+<main id="main" class="wrap home-main">
+<section class="software-hero" aria-labelledby="hero-title">
+  <div class="product-preview">
+    <img class="product-face" src="img/face-neutral.jpg" alt="DeskBot’s orange eyes and smile" width="466" height="466">
+  </div>
+  <div class="software-intro">
+    <h1 id="hero-title">Make it a DeskBot.</h1>
+    <p class="lead">A little companion for your desk. Install the firmware over USB, then make yourself at home.</p>
+    <div class="intro-actions"><a class="btn big" href="install.html">Install DeskBot</a><a class="btn secondary big" href="setup.html">Set up your device</a></div>
+    <div class="requirements">
+      <h2>Before you start</h2>
+      <ul class="need">
+        <li><span>Waveshare AMOLED 1.75</span></li>
+        <li><span>USB-C data cable</span></li>
+
+      </ul>
+    </div>
+    <a class="text-link" href="use.html">See what DeskBot can do <span aria-hidden="true">→</span></a>
   </div>
 </section>
-
-<h2>You need</h2>
-<ul class="need">
-  <li><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><circle class="ln" cx="32" cy="32" r="28"/><circle class="scr" cx="32" cy="32" r="22"/><rect class="eye" x="23.2" y="25.0" width="6.2" height="12.3" rx="3.1"/><rect class="eye" x="34.6" y="25.0" width="6.2" height="12.3" rx="3.1"/></svg><span>Waveshare AMOLED 1.75 board<small>The model without &ldquo;C&rdquo;</small></span></li>
-  <li><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect class="ln" x="24" y="4" width="16" height="12" rx="4"/><path class="ln" d="M28 16v6h8v-6"/><path class="ac" d="M32 22v12q0 18 18 18h8"/></svg><span>USB-C data cable<small>Not a charge-only one</small></span></li>
-  <li><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect class="ln" x="6" y="10" width="52" height="34" rx="5"/><path class="ln" d="M22 56h20M32 44v12"/></svg><span>A computer<small>Chrome or Edge</small></span></li>
-</ul>
-<p class="badge"><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect class="ln" x="6" y="10" width="52" height="34" rx="5"/><path class="ln" d="M22 56h20M32 44v12"/></svg> Computer: Chrome, Edge or Opera <span aria-hidden="true">&middot;</span> <svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect class="ln" x="18" y="6" width="28" height="52" rx="7"/><path class="x" d="M8 8l48 48"/></svg> <span>Not phones, Safari or Firefox</span></p>
-
-<h2 id="steps">Six steps</h2>
-<nav aria-label="Steps"><ol class="stepper"><li><a href="install.html">Flash</a></li><li><a href="setup.html#wifi">Wi-Fi</a></li><li><a href="muse-token.html">Token</a></li><li><a href="pair.html">Pair</a></li><li><a href="gemini-key.html">Voice</a></li><li><a href="use.html">Talk</a></li></ol></nav>
-<p class="muted">Just the pet? Step 1 is enough.</p>
-<ol class="cards">
-<li class="card" id="step-1">
-  <span class="num" aria-hidden="true">1</span>
-  <svg class="ill" viewBox="0 0 160 100" role="img" aria-label="A laptop sending DeskBot to the board over a cable"><rect class="ln" x="12" y="18" width="66" height="44" rx="6"/><path class="ln" d="M4 72h82"/><path class="ac" d="M45 28v20M36 40l9 9 9-9"/><path class="ac" d="M86 62c14 0 14 14 26 6"/><circle class="scr" cx="128" cy="50" r="26"/><rect class="eye" x="117.6" y="41.7" width="7.3" height="14.6" rx="3.6"/><rect class="eye" x="131.1" y="41.7" width="7.3" height="14.6" rx="3.6"/></svg>
-  <h3><span class="sr-only">Step 1: </span>Flash DeskBot</h3>
-  <p>Put DeskBot on your board, right from this browser.</p>
-  <p class="go"><a class="btn" href="install.html">Flash now</a></p>
-  <details><summary>Need help?</summary><ul><li>Use a USB-C cable that carries data.</li><li>Board not listed? Hold <strong>BOOT</strong> while plugging in.</li><li>Keeps restarting? Unplug USB, battery off, wait 10&nbsp;s.</li></ul></details>
-</li>
-<li class="card" id="step-2">
-  <span class="num" aria-hidden="true">2</span>
-  <svg class="ill" viewBox="0 0 160 100" role="img" aria-label="Wi-Fi waves reaching DeskBot"><path class="ln" d="M12 44a50 50 0 0 1 72 0M24 56a33 33 0 0 1 48 0M36 68a16 16 0 0 1 24 0"/><circle class="dot" cx="48" cy="80" r="6"/><circle class="scr" cx="122" cy="54" r="28"/><rect class="eye" x="110.8" y="45.0" width="7.8" height="15.7" rx="3.9"/><rect class="eye" x="125.4" y="45.0" width="7.8" height="15.7" rx="3.9"/></svg>
-  <h3><span class="sr-only">Step 2: </span>Join Wi-Fi</h3>
-  <p>Type your 2.4&nbsp;GHz Wi-Fi name and password.</p>
-  <p class="go"><a class="btn" href="setup.html#wifi">Set Wi-Fi</a></p>
-  <details><summary>Need help?</summary><ul><li>Only 2.4&nbsp;GHz networks work.</li><li>Names are case-sensitive.</li></ul></details>
-</li>
-<li class="card" id="step-3">
-  <span class="num" aria-hidden="true">3</span>
-  <svg class="ill" viewBox="0 0 160 100" role="img" aria-label="A key"><circle class="ac" cx="40" cy="50" r="20"/><circle class="dot" cx="40" cy="50" r="5"/><path class="ac" d="M60 50h80M122 50v18M138 50v13"/></svg>
-  <h3><span class="sr-only">Step 3: </span>Get a Muse token</h3>
-  <p>Make your free personal token, then paste it in.</p>
-  <p class="go"><a class="btn" href="muse-token.html">Get a token</a></p>
-  <details><summary>Need help?</summary><ul><li>It starts with <code>mgst_</code>.</li><li>One per person, for personal use.</li><li>Keep it secret, like a password.</li></ul></details>
-</li>
-<li class="card" id="step-4">
-  <span class="num" aria-hidden="true">4</span>
-  <svg class="ill" viewBox="0 0 160 100" role="img" aria-label="A phone pairing with DeskBot over Bluetooth"><rect class="ln" x="16" y="10" width="42" height="80" rx="9"/><path class="ln" d="M30 80h14"/><path class="bl" d="M70 38l16 14-8 8V28l8 8-16 14"/><circle class="scr" cx="128" cy="50" r="28"/><circle class="ac" cx="128" cy="50" r="12"/></svg>
-  <h3><span class="sr-only">Step 4: </span>Pair the app</h3>
-  <p>Add DeskBot in the Muse app, then tap its screen.</p>
-  <p class="go"><a class="btn" href="pair.html">Pair</a></p>
-  <details><summary>Need help?</summary><ul><li>Save the token first.</li><li>It shows up as <strong>MuseGadget-XXXXXX</strong>.</li></ul></details>
-</li>
-<li class="card" id="step-5">
-  <span class="num" aria-hidden="true">5</span><span class="tag">Optional</span>
-  <svg class="ill" viewBox="0 0 160 100" role="img" aria-label="DeskBot speaking out loud"><circle class="scr" cx="52" cy="48" r="32"/><rect class="eye" x="39.2" y="37.8" width="9.0" height="17.9" rx="4.5"/><rect class="eye" x="55.8" y="37.8" width="9.0" height="17.9" rx="4.5"/><ellipse class="eye" cx="52" cy="68" rx="7" ry="5"/><path class="ac" d="M96 36q8 14 0 28M110 26q14 24 0 48M124 16q20 34 0 68"/></svg>
-  <h3><span class="sr-only">Step 5: </span>Give it a voice</h3>
-  <p>A free Gemini key lets DeskBot speak out loud.</p>
-  <p class="go"><a class="btn" href="gemini-key.html">Add a voice</a></p>
-  <details><summary>Need help?</summary><ul><li>Free, no payment card.</li><li>Without it, replies show as text.</li></ul></details>
-</li>
-<li class="card" id="step-6">
-  <span class="num" aria-hidden="true">6</span>
-  <img class="shot" src="img/face-starstruck.jpg" alt="DeskBot with star eyes" width="150" height="150">
-  <h3><span class="sr-only">Step 6: </span>Talk!</h3>
-  <p>Double-tap the eyes and say hello.</p>
-  <p class="go"><a class="btn" href="use.html">How to use</a></p>
-  <details><summary>Need help?</summary><ul><li>Tap to send early or stop.</li><li>Swipe for clocks and games.</li></ul></details>
-</li>
-</ol>
-
-<div class="callout"><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect class="ln" x="14" y="28" width="36" height="28" rx="6"/><path class="ln" d="M22 28v-8a10 10 0 0 1 20 0v8"/><circle class="dot" cx="32" cy="42" r="4"/></svg><p>Your keys travel only over the USB cable. <a href="setup.html#privacy">Privacy</a></p></div>
+<section class="getting-started" aria-labelledby="steps">
+  <div class="section-heading"><h2 id="steps">A few steps to say hello.</h2><p>Only want the pet? Install the firmware and you’re ready.</p></div>
+  <ol class="setup-grid">
+    <li id="step-1"><div class="step-art"><img src="img/icons/install-v2.png" alt="" width="80" height="80" loading="lazy"><span class="step-number" aria-hidden="true">1</span></div><h3>Install the firmware</h3><p>Bring DeskBot to life from your browser.</p><a href="install.html">Install <span aria-hidden="true">→</span></a></li>
+    <li id="step-2"><div class="step-art"><img src="img/icons/wifi.png" alt="" width="80" height="80" loading="lazy"><span class="step-number" aria-hidden="true">2</span></div><h3>Connect to Wi-Fi</h3><p>Save your 2.4 GHz network over USB.</p><a href="setup.html#wifi">Connect <span aria-hidden="true">→</span></a></li>
+    <li id="step-3"><div class="step-art"><img src="img/icons/token.png" alt="" width="80" height="80" loading="lazy"><span class="step-number" aria-hidden="true">3</span></div><h3>Get a Muse token</h3><p>Add your personal token to enable chat.</p><a href="muse-token.html">Get a token <span aria-hidden="true">→</span></a></li>
+    <li id="step-4"><div class="step-art"><img src="img/icons/pair.png" alt="" width="80" height="80" loading="lazy"><span class="step-number" aria-hidden="true">4</span></div><h3>Pair the app</h3><p>Add DeskBot in Muse and tap to confirm.</p><a href="pair.html">Pair <span aria-hidden="true">→</span></a></li>
+    <li id="step-5"><div class="step-art"><img src="img/icons/voice.png" alt="" width="80" height="80" loading="lazy"><span class="step-number" aria-hidden="true">5</span></div><h3>Add a voice</h3><p>Optional: use a Gemini key for spoken replies.</p><a href="gemini-key.html">Add a voice <span aria-hidden="true">→</span></a></li>
+    <li id="step-6"><div class="step-art"><img src="img/icons/talk.png" alt="" width="80" height="80" loading="lazy"><span class="step-number" aria-hidden="true">6</span></div><h3>Talk and play</h3><p>Double-tap to talk. Swipe for clocks and games.</p><a href="use.html">Explore <span aria-hidden="true">→</span></a></li>
+  </ol>
+</section>
+<div class="privacy-note"><p>Your credentials are sent to DeskBot over USB. <a href="setup.html#privacy">About privacy</a></p><a href="help.html">Need a hand?</a></div>
 </main>
 <footer class="site-footer">
   <div class="wrap">

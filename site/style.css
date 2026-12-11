@@ -1,52 +1,40 @@
-/* DeskBot install site. Plain CSS, no build step, no external fonts. Dark and light aware. */
-:root {
-  --bg: #0d1220;
-  --panel: #161d31;
-  --panel-2: #1f2944;
-  --line: #2e3a5c;
-  --text: #eef2fc;
-  --muted: #b3bdd6;
-  --eye: #2ec4ff;
-  --screen: #05070d;
-  --accent: #ff70a6;
-  --link: #6fd6ff;
-  --btn: #2ec4ff;
-  --btn-hover: #86dfff;
-  --btn-fg: #04202c;
-  --ok: #5ee6a0;
-  --warn: #ffc857;
-  --bad: #ff8a8a;
-  --radius: 22px;
-  --max: 1040px;
-  color-scheme: dark;
+/* DeskBot install site. Plain CSS, no build step; locally hosted Manrope. */
+@font-face {
+  font-family: "Manrope";
+  src: url("fonts/manrope-variable.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
 }
-@media (prefers-color-scheme: light) {
-  :root {
-    --bg: #f4f7fd;
-    --panel: #ffffff;
-    --panel-2: #eaf0fb;
-    --line: #d3dbec;
-    --text: #131a2c;
-    --muted: #4a5570;
-    --link: #035e91;
-    --btn: #035e91;
-    --btn-hover: #0476b5;
-    --btn-fg: #ffffff;
-    --accent: #c2185b;
-    --ok: #138a52;
-    --warn: #a86b00;
-    --bad: #c62828;
-    color-scheme: light;
-  }
+:root {
+  --bg: #f6f7f8;
+  --panel: #ffffff;
+  --panel-2: #edf0f3;
+  --line: #dce1e5;
+  --text: #172735;
+  --muted: #5d6670;
+  --eye: #f46c35;
+  --screen: #090b0c;
+  --accent: #2c647b;
+  --link: #285f77;
+  --btn: #233e50;
+  --btn-hover: #34566b;
+  --btn-fg: #ffffff;
+  --ok: #277342;
+  --warn: #8b6100;
+  --bad: #b03030;
+  --radius: 12px;
+  --max: 1160px;
+  color-scheme: light;
 }
 
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+html { font-size: 125%; -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
 body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 19px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font: 1rem/1.65 "Manrope", "Avenir Next", "Segoe UI", sans-serif;
 }
 a { color: var(--link); text-underline-offset: 3px; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
@@ -69,11 +57,11 @@ code {
 .narrow { max-width: 760px; }
 .site-header .wrap {
   display: flex; align-items: center; justify-content: space-between;
-  gap: 12px; flex-wrap: wrap; padding-top: 14px; padding-bottom: 14px;
+  gap: 12px; flex-wrap: wrap; padding-top: 24px; padding-bottom: 24px;
 }
 .brand {
   display: inline-flex; align-items: center; gap: 10px;
-  color: var(--text); text-decoration: none; font-weight: 800; font-size: 1.2rem;
+  color: var(--text); text-decoration: none; font-weight: 650; font-size: 1.25rem; letter-spacing: -0.04em;
 }
 .brand svg { width: 38px; height: 38px; }
 .site-nav ul { list-style: none; display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; }
@@ -95,12 +83,12 @@ p { margin: 0 0 12px; }
 
 /* ---- buttons ---- */
 .btn, button {
-  font: inherit; font-weight: 700; cursor: pointer; border: 0; border-radius: 999px;
+  font: inherit; font-weight: 700; cursor: pointer; border: 0; border-radius: 8px;
   padding: 12px 24px; background: var(--btn); color: var(--btn-fg);
   text-decoration: none; display: inline-block; line-height: 1.2;
 }
 .btn:hover, button:hover { background: var(--btn-hover); color: var(--btn-fg); }
-.btn.big, button.big { font-size: 1.15rem; padding: 16px 32px; }
+.btn.big, button.big { font-size: 1rem; padding: 16px 24px; }
 .btn.secondary, button.secondary {
   background: transparent; color: var(--text); border: 2px solid var(--line);
 }
@@ -326,7 +314,7 @@ pre.log {
 esp-web-install-button { display: inline-block; }
 
 @media (max-width: 700px) {
-  body { font-size: 18px; }
+  body { font-size: 1rem; }
   .hero { grid-template-columns: 1fr; text-align: center; gap: 16px; }
   .hero .bot { margin: 0 auto; width: min(240px, 66vw); }
   .lead { margin-left: auto; margin-right: auto; }
@@ -344,3 +332,147 @@ esp-web-install-button { display: inline-block; }
 .callout + details, .tiles + details, .mini + details { margin-top: 6px; }
 details + details { margin-top: 10px; }
 .need + .badge { margin-top: 14px; }
+
+
+/* A restrained software page, with raster DeskBot artwork and focused controls. */
+body { font-size: 1rem; line-height: 1.65; }
+h1 { font-size: clamp(2rem, 4vw, 3rem); font-weight: 700; letter-spacing: -.035em; line-height: 1.15; }
+h2 { font-size: 1.5rem; letter-spacing: -.025em; font-weight: 650; }
+h3 { font-size: 1.15rem; font-weight: 650; }
+.brand { font-weight: 650; letter-spacing: -.035em; }
+.brand-face { width: 36px; height: 36px; border-radius: 50%; }
+.site-header .wrap { padding-top: 24px; padding-bottom: 24px; }
+.site-nav a { font-size: 1rem; padding: 8px 14px; border-radius: 8px; }
+.site-nav a[aria-current="page"] { background: #e8edf0; color: var(--text); }
+.site-footer { text-align: left; padding: 32px 0; margin-top: 64px; border-top: 1px solid var(--line); font-size: 1rem; }
+.site-footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; }
+.btn, button { border-radius: 10px; font-weight: 600; padding: 14px 22px; font-size: 1rem; transition: background 150ms ease-out; }
+.btn.secondary, button.secondary { background: var(--panel); border: 1px solid var(--line); }
+.btn.big, button.big { font-size: 1rem; padding: 16px 24px; }
+.software-hero, .install-workspace { display: grid; grid-template-columns: .85fr 1.15fr; align-items: center; gap: 64px; padding: 64px 0 80px; }
+.product-preview { text-align: center; padding: 32px 0; }
+.product-face { width: min(100%, 320px); height: auto; display: block; margin: 0 auto; border-radius: 50%; border: 10px solid #283138; box-shadow: 0 24px 40px -24px #15293765; }
+.software-intro h1, .install-controls h1 { margin: 0 0 20px; }
+.lead { font-size: 1.125rem; line-height: 1.75; max-width: 46ch; }
+.intro-actions { display: flex; gap: 12px; flex-wrap: wrap; margin: 28px 0 12px; }
+.requirements { margin: 32px 0 24px; border-top: 1px solid var(--line); padding-top: 24px; }
+.requirements h2 { font-size: 1rem; margin: 0 0 16px; letter-spacing: 0; }
+.need { grid-template-columns: 1fr; gap: 12px; }
+.need li { background: transparent; border: 0; border-radius: 0; padding: 0; font-size: 1rem; font-weight: 600; }
+.need small { display: inline; font-size: 1rem; margin-left: 8px; }
+.text-link { font-size: 1rem; font-weight: 600; text-decoration: none; }
+.text-link span { margin-left: 8px; }
+.getting-started { border-top: 1px solid var(--line); padding-top: 40px; }
+.section-heading { margin-bottom: 24px; }
+.section-heading h2 { margin: 0 0 8px; }
+.section-heading p { color: var(--muted); font-size: 1rem; margin: 0; }
+.setup-grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.setup-grid li { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 24px; display: flex; flex-direction: column; align-items: start; }
+.setup-grid h3 { margin: 0 0 8px; }
+.setup-grid p { color: var(--muted); font-size: 1rem; margin-bottom: 24px; }
+.setup-grid a { margin-top: auto; font-size: 1rem; font-weight: 600; text-decoration: none; }
+.setup-grid a span { margin-left: 8px; }
+.setup-grid a:hover, .text-link:hover { text-decoration: underline; }
+.privacy-note { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-top: 32px; font-size: 1rem; color: var(--muted); }
+.privacy-note p { margin: 0; }
+.install-main > nav { max-width: 720px; margin: 16px auto 0; }
+.install-workspace { align-items: start; padding-top: 48px; }
+.install-workspace .product-preview { align-self: center; }
+.hardware-note { background: #edf2f5; border: 1px solid #dce5eb; border-radius: 10px; padding: 16px 20px; margin: 24px 0; font-size: 1rem; }
+.hardware-note p { margin: 4px 0 0; color: var(--muted); }
+.install-instructions { padding-left: 20px; font-size: 1rem; color: var(--muted); }
+.install-instructions li { padding-left: 8px; margin-bottom: 12px; }
+.install-instructions strong { color: var(--text); }
+.install-action { margin-top: 24px; }
+.install-action button { width: 100%; }
+.install-action esp-web-install-button { display: block; }
+.install-support { max-width: 760px; margin: 0 auto; border-top: 1px solid var(--line); }
+.narrow { max-width: 880px; padding-top: 24px; }
+.narrow h1 { margin-top: 40px; margin-bottom: 20px; }
+.narrow .stepper { margin-bottom: 40px; }
+.stepper a { font-weight: 500; font-size: 1rem; }
+.stepper a::before { width: 36px; height: 36px; border-width: 1px; font-size: 1rem; font-weight: 500; }
+.stepper li::before { top: 18px; height: 1px; }
+.badge { background: transparent; border: 0; border-radius: 0; padding: 0; font-size: 1rem; font-weight: 400; }
+.mini li { grid-template-columns: 36px 1fr; font-size: 1rem; padding: 20px; }
+.mini li::before, .legend .n { width: 32px; height: 32px; font-weight: 500; font-size: 1rem; background: var(--panel-2); color: var(--text); }
+.tiles li { padding: 24px 16px; }
+.tiles strong { margin-bottom: 8px; font-size: 1rem; }
+.setup-face { width: 88px; height: 88px; border-radius: 50%; }
+fieldset { padding: 24px; }
+.legend { font-size: 1.125rem; font-weight: 600; }
+input[type="text"], input[type="password"] { border-width: 1px; border-radius: 8px; }
+.callout { font-size: 1rem; border-radius: 10px; padding: 20px; }
+.faq details { padding: 20px 24px; border-radius: 10px; }
+summary { font-size: 1rem; font-weight: 600; }
+summary::before { border: 0; }
+.faq summary { font-size: 1rem; }
+@media (max-width: 800px) {
+  .software-hero, .install-workspace { gap: 40px; }
+  .setup-grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 600px) {
+  html { font-size: 112.5%; }
+  .wrap { padding-left: 20px; padding-right: 20px; }
+  .site-header .wrap { gap: 16px; padding-top: 20px; padding-bottom: 20px; }
+  .site-nav { width: 100%; }
+  .site-nav ul { justify-content: space-between; }
+  .site-nav a { padding: 8px 6px; font-size: 1rem; }
+  .software-hero, .install-workspace { grid-template-columns: 1fr; gap: 32px; padding: 24px 0 48px; }
+  .product-preview { padding: 0; }
+  .product-face { width: 192px; border-width: 6px; }
+  .lead { margin-left: 0; font-size: 1rem; }
+  .intro-actions { gap: 10px; }
+  .btn.big, button.big { font-size: 1rem; padding: 14px 18px; }
+  .setup-grid { grid-template-columns: 1fr; gap: 12px; }
+  .setup-grid li { padding: 20px; }
+  .setup-grid p { margin-bottom: 16px; }
+  .site-footer { margin-top: 40px; }
+  .narrow { padding-top: 16px; }
+  .mini li { grid-template-columns: 32px 1fr; gap: 12px; padding: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .btn, button { transition: none; } }
+
+/* Generated raster icons share one material and lighting treatment. */
+.step-art { display: flex; align-items: center; justify-content: space-between; width: 100%; margin: -8px 0 12px; }
+.step-art img { width: 80px; height: 80px; object-fit: contain; margin-left: -12px; }
+/* Raised number medallions overlap each card's upper-right corner. */
+.setup-grid { gap: 40px 32px; padding-top: 16px; padding-right: 12px; }
+.setup-grid li { position: relative; }
+.step-art .step-number {
+  position: absolute;
+  top: -20px;
+  right: -12px;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin: 0;
+  border: 1px solid #7699a8;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 20%, #547f91 0%, #2c647b 52%, #214b5e 100%);
+  color: #ffffff;
+  font-size: 1.6rem;
+  font-weight: 750;
+  line-height: 1;
+  text-shadow: 0 1px 2px #143443;
+  box-shadow: inset 0 2px 2px #ffffff55, inset 0 -3px 4px #153a4d66,
+              0 4px 0 #193e50, 0 8px 12px #17394926;
+}
+.guide-icon { display: block; width: 72px; height: 72px; margin: 32px 0 12px -12px; }
+.narrow .guide-icon + h1 { margin-top: 0; }
+.field-icon { width: 40px; height: 40px; object-fit: contain; }
+
+/* Keep larger type comfortable at intermediate widths and browser zoom. */
+@media (min-width: 601px) and (max-width: 1000px) {
+  .setup-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .software-hero, .install-workspace { gap: 32px; }
+}
+.software-intro, .install-controls, .setup-grid li { min-width: 0; }
+.legend { flex-wrap: wrap; }
+
+/* Requirements read as a simple bulleted checklist. */
+.requirements .need { display: block; list-style: disc; padding-left: 1.25rem; }
+.requirements .need li { display: list-item; padding-left: .25rem; margin-bottom: .5rem; }
+.requirements .need li:last-child { margin-bottom: 0; }
+.requirements .need li::marker { color: var(--text); }

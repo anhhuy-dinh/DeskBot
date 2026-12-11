@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>DeskBot setup: Wi-Fi, Muse token and voice key</title>
 <meta name="description" content="Send your Wi-Fi, Muse token and Gemini key to DeskBot over USB.">
@@ -15,7 +15,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="site-header">
   <div class="wrap">
-    <a class="brand" href="index.html"><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><circle cx="20" cy="20" r="18.5" fill="#05070d" stroke="#2b3656" stroke-width="2"/><rect x="9.5" y="12.5" width="8.5" height="13" rx="4" fill="#2ec4ff"/><rect x="22" y="12.5" width="8.5" height="13" rx="4" fill="#2ec4ff"/></svg><span>DeskBot</span></a>
+    <a class="brand" href="index.html"><img class="brand-face" src="img/face-neutral.jpg" alt="" width="36" height="36"><span>DeskBot</span></a>
     <nav class="site-nav" aria-label="Main"><ul><li><a href="index.html">Home</a></li><li><a href="install.html">Flash</a></li><li><a href="setup.html" aria-current="page">Setup</a></li><li><a href="use.html">Use</a></li><li><a href="help.html">Help</a></li></ul></nav>
   </div>
 </header>
@@ -23,26 +23,17 @@
 <nav aria-label="Steps"><ol class="stepper"><li><a href="install.html">Flash</a></li><li><a href="setup.html#wifi">Wi-Fi</a></li><li><a href="muse-token.html">Token</a></li><li><a href="pair.html">Pair</a></li><li><a href="gemini-key.html">Voice</a></li><li><a href="use.html">Talk</a></li></ol></nav>
 
 <div class="page-head">
-  <svg class="bot" viewBox="0 0 200 200" role="img" aria-hidden="true" focusable="false">
-  <circle class="rim" cx="100" cy="100" r="94"/>
-  <g class="look">
-    <rect class="eye" x="52" y="56" width="38" height="62" rx="19"/>
-    <rect class="eye" x="110" y="56" width="38" height="62" rx="19"/>
-  </g>
-  <ellipse class="cheek" cx="50" cy="132" rx="13" ry="7"/>
-  <ellipse class="cheek" cx="150" cy="132" rx="13" ry="7"/>
-  <path class="mouth" d="M89 142q11 9 22 0"/>
-</svg>
+  <img class="setup-face" src="img/face-neutral.jpg" alt="" width="88" height="88">
   <div>
     <h1>Setup over USB</h1>
     <p class="lead">Connect, then fill in the boxes.</p>
   </div>
 </div>
 
-<div class="callout" id="privacy"><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect class="ln" x="14" y="28" width="36" height="28" rx="6"/><path class="ln" d="M22 28v-8a10 10 0 0 1 20 0v8"/><circle class="dot" cx="32" cy="42" r="4"/></svg><p>Sent only over the USB cable. Nothing saved, no internet.</p></div>
+<div class="callout" id="privacy"><p>Sent only over the USB cable. Nothing saved, no internet.</p></div>
 
 <section class="card" aria-labelledby="connect-title">
-  <h2 class="legend" id="connect-title"><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect class="ln" x="24" y="6" width="16" height="12" rx="4"/><path class="ln" d="M28 18v6h8v-6"/><path class="ac" d="M32 24v12q0 16 16 16h10"/></svg>Connect</h2>
+  <h2 class="legend" id="connect-title">Connect</h2>
   <div class="conn">
     <button type="button" id="connect" class="big">Connect to DeskBot</button>
     <button type="button" id="disconnect" class="secondary hidden">Disconnect</button>
@@ -55,7 +46,7 @@
 
 <form id="wifi-form" autocomplete="off" novalidate>
 <fieldset id="wifi" disabled>
-  <legend class="legend"><span class="n">2</span><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path class="ln" d="M8 26a34 34 0 0 1 48 0M16 35a22 22 0 0 1 32 0M24 44a11 11 0 0 1 16 0"/><circle class="dot" cx="32" cy="53" r="4"/></svg>Wi-Fi</legend>
+  <legend class="legend"><span class="n">2</span><img class="field-icon" src="img/icons/wifi.png" alt="" width="40" height="40">Wi-Fi</legend>
   <p class="hint">2.4&nbsp;GHz only. Case-sensitive.</p>
   <label for="ssid">Wi-Fi name</label>
   <div class="field"><input type="text" id="ssid" name="ssid" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" required></div>
@@ -72,7 +63,7 @@
 
 <form id="muse-form" autocomplete="off" novalidate>
 <fieldset id="muse" disabled>
-  <legend class="legend"><span class="n">3</span><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><circle class="ac" cx="20" cy="32" r="10"/><path class="ac" d="M30 32h26M48 32v10M56 32v7"/></svg>Muse token</legend>
+  <legend class="legend"><span class="n">3</span><img class="field-icon" src="img/icons/token.png" alt="" width="40" height="40">Muse token</legend>
   <p class="hint">Starts with <code>mgst_</code>. <a href="muse-token.html">Get one</a></p>
   <label for="token">Muse token</label>
   <div class="field">
@@ -87,7 +78,7 @@
 
 <form id="voice-form" autocomplete="off" novalidate>
 <fieldset id="voice" disabled>
-  <legend class="legend"><span class="n">5</span><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path class="ln" d="M8 26h10l12-10v32L18 38H8z"/><path class="ac" d="M38 24q6 8 0 16M46 17q12 15 0 30"/></svg>Voice key <span class="tag-inline muted">(optional)</span></legend>
+  <legend class="legend"><span class="n">5</span><img class="field-icon" src="img/icons/voice.png" alt="" width="40" height="40">Voice key <span class="tag-inline muted">(optional)</span></legend>
   <p class="hint"><a href="gemini-key.html">Get a free Gemini key</a></p>
   <label for="gkey">Gemini key</label>
   <div class="field">
@@ -100,7 +91,7 @@
 </form>
 
 <fieldset id="check" disabled>
-  <legend class="legend"><svg class="ic" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><circle class="ln" cx="32" cy="32" r="22"/><path class="ac" d="M21 33l8 8 15-17"/></svg>Check</legend>
+  <legend class="legend">Check</legend>
   <p class="hint">Wi-Fi, Muse and voice status.</p>
   <div class="actions"><button type="button" id="check-btn">Check</button></div>
   <p id="check-result" class="result" role="status" aria-live="polite"></p>
