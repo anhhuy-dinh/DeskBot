@@ -1,0 +1,99 @@
+/* Face studio: local styles, using the site's Manrope and teal palette. */
+.face-studio { background: #f7f8f6; }
+.face-studio .wrap { max-width: 1240px; }
+.face-studio .site-header { border-bottom: 1px solid #e2e6e2; }
+.studio-intro { display: flex; justify-content: space-between; align-items: end; gap: 32px; padding: 48px 0 40px; }
+.eyebrow { font-size: .75rem; font-weight: 750; letter-spacing: .16em; color: #52665f; margin: 0 0 16px; }
+.studio-intro h1 { font-size: clamp(2rem, 4.4vw, 3.2rem); font-weight: 650; letter-spacing: -.055em; line-height: 1.08; margin: 0; }
+.studio-intro-note { font-size: .8rem; color: var(--muted); padding-bottom: 4px; }
+.studio-intro-note a { font-size: .7rem; font-weight: 700; text-decoration: none; }
+.studio-intro-note a span { margin-left: 16px; }
+.face-studio .make-layout { max-width: none; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 32px; }
+.face-studio .make-preview { top: 24px; max-width: none; padding: 24px 32px; border-radius: 24px; background: #eceee5; overflow: hidden; }
+.preview-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.preview-heading .eyebrow { margin: 0; }
+.live-label { display: flex; align-items: center; gap: 6px; font-size: .75rem; color: #465b4e; }
+.live-label > span { width: 6px; height: 6px; background: #4c8061; border-radius: 50%; }
+.preview-stage { padding: 36px 16px 24px; background: radial-gradient(ellipse at center, #fffdf4 0%, #fffdf400 68%); }
+.face-studio .sim-screen { width: min(100%, 340px); border: 10px solid #2a3231; box-shadow: 0 2px 0 2px #505854, 0 24px 32px -16px #343b3766, 0 0 0 3px #d3d8ce; }
+.face-studio #preview-name { font-size: 1.3rem; font-weight: 650; letter-spacing: -.035em; margin: 8px 0 4px; overflow-wrap: anywhere; }
+.preview-note { font-size: .8rem; color: #59655e; margin: 0 0 28px; }
+.mood-heading { display: flex; justify-content: space-between; border-top: 1px solid #ccd2c6; padding-top: 20px; color: #526159; font-size: .8rem; }
+.face-studio .make-exprs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin-top: 12px; }
+.face-studio .make-exprs button { display: flex; flex-direction: column; align-items: center; gap: 4px; background: transparent; border: 1px solid transparent; border-radius: 12px; color: #526159; padding: 8px 0; font-size: .75rem; }
+.face-studio .make-exprs button:hover { background: #ffffff80; transform: none; }
+.face-studio .make-exprs button[aria-pressed="true"] { background: #fffef9; border-color: #a7b3a3; color: #233e36; box-shadow: 0 2px 4px #354c3710; }
+.mood-icon { font-family: system-ui, sans-serif; font-size: 1.25rem; line-height: 1.2; }
+.preview-tip { font-size: .75rem; color: #59655e; margin: 20px 0 0; }
+.face-studio .make-controls { gap: 0; background: white; border: 1px solid #dfe5de; border-radius: 20px; overflow: hidden; }
+.face-studio .make-controls .card { border: 0; border-radius: 0; padding: 24px 28px; background: transparent; box-shadow: none; }
+.face-studio .make-controls .card + .card { border-top: 1px solid #edf0eb; }
+.face-studio .make-controls h2.legend { display: flex; gap: 12px; align-items: center; font-size: .8rem; margin-bottom: 16px; }
+.section-index { font-size: .75rem; letter-spacing: .04em; color: #68776c; font-weight: 500; }
+.face-studio .control-caption { display: block; font-size: .75rem; color: var(--muted); margin-bottom: 6px; }
+.face-studio .field { gap: 8px; }
+.face-studio .make-controls .field input[type="text"] { flex-basis: 8em; }
+.face-studio input[type="text"], .face-studio .make-controls select { font-size: .7rem; padding: 10px 12px; border-radius: 8px; background: #fafbf9; border-color: #b3bdb3; }
+.face-studio .make-controls select { flex: 1; min-width: 0; }
+.face-studio .hint { font-size: .75rem; line-height: 1.65; margin: 10px 0 0; }
+.face-studio .make-colours { gap: 12px; }
+.face-studio .make-colours label { font-size: .8rem; gap: 8px; }
+.face-studio .make-colours input[type="color"] { height: 44px; border: 1px solid #b3bdb3; padding: 5px; border-radius: 8px; background: #fafbf9; }
+.face-studio input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.face-studio input[type="color"]::-webkit-color-swatch { border: none; border-radius: 4px; }
+.face-studio input[type="color"]::-moz-color-swatch { border: none; border-radius: 4px; }
+.face-studio .make-sliders { grid-template-columns: 1fr 1fr; gap: 16px 24px; }
+.face-studio .make-sliders label { font-size: .8rem; gap: 6px; }
+.face-studio .make-sliders output { font-size: .75rem; background: #f0f3ee; color: #526159; border-radius: 4px; padding: 0 6px; font-weight: 500; }
+.face-studio input[type="range"] { margin: 0; height: 20px; cursor: pointer; accent-color: #2c647b; }
+.face-studio .make-checks { gap: 16px; margin-top: 16px; }
+.face-studio .make-checks label { font-size: .8rem; font-weight: 500; }
+.face-studio .make-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: #f0f3ee; padding: 4px; border-radius: 10px; margin-bottom: 20px; }
+.face-studio .make-seg label { position: relative; justify-content: center; font-size: .8rem; padding: 8px; border-radius: 7px; font-weight: 500; }
+.face-studio .make-seg label:has(:checked) { background: white; box-shadow: 0 1px 4px #25392d16; color: #285f77; }
+.face-studio .make-seg label:focus-within { outline: 2px solid var(--accent); }
+.face-studio .make-seg input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.face-studio .chip { font-size: .75rem; padding: 8px 12px; background: #fafbf9; border-color: #b3bdb3; font-weight: 500; }
+.face-studio .chip[aria-pressed="true"] { background: #e7f0ed; color: #234e43; border-color: #688b80; }
+.face-studio .chip[aria-pressed="true"]::before { content: '✓ '; }
+.finish-heading { margin: 64px 0 24px; }
+.finish-heading h2, .face-studio .make-gallery h2 { font-size: 1.6rem; letter-spacing: -.04em; font-weight: 600; margin: 0 0 8px; }
+.finish-heading p:last-child { font-size: .75rem; color: var(--muted); }
+.face-studio .make-delivery { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.make-delivery .card { padding: 28px; border: 1px solid #dfe5de; border-radius: 16px; box-shadow: none; min-width: 0; }
+.make-delivery .legend { font-size: 1rem; margin: 0 0 8px; letter-spacing: -.025em; }
+.make-delivery .actions { gap: 8px; margin: 20px 0; }
+.make-delivery button, .make-delivery .btn { font-size: .8rem; padding: 10px 14px; }
+.make-delivery label, .make-delivery .conn, .make-delivery .result, .make-bot-faces { font-size: .7rem; }
+.make-delivery h3 { font-size: .75rem; margin-top: 24px; }
+.make-delivery #f-code { width: 100%; min-width: 0; flex: 1; font-family: ui-monospace, monospace; }
+.face-studio .make-gallery { max-width: none; margin-top: 64px; border-top: 1px solid #dfe5de; padding-top: 40px; }
+.face-studio .make-gallery > .muted { font-size: .75rem; max-width: 65ch; }
+.face-studio .make-gallery-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; margin-top: 28px; }
+.face-studio .make-gallery-grid li { border: 1px solid #dfe5de; border-radius: 16px; padding: 24px 16px 16px; background: #fff; }
+.face-studio .make-gallery-grid canvas { max-width: 140px; margin-bottom: 12px; }
+.face-studio .make-gallery-grid h3 { font-size: .85rem; }
+.face-studio .make-gallery-grid .by, .face-studio .make-gallery-grid .actions button { font-size: .75rem; }
+@media (max-width: 960px) {
+  .face-studio .make-layout { gap: 20px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .face-studio .make-preview { padding: 20px; }
+  .face-studio .make-controls .card { padding: 20px; }
+  .studio-intro { gap: 24px; }
+  .studio-intro-note { max-width: 240px; }
+}
+@media (max-width: 720px) {
+  .studio-intro { display: block; padding: 32px 0 24px; }
+  .studio-intro-note { max-width: none; margin-top: 20px; }
+  .studio-intro-note p br { display: none; }
+  .face-studio .make-layout, .face-studio .make-delivery { grid-template-columns: minmax(0, 1fr); }
+  .face-studio .make-preview { position: static; }
+  .preview-stage { padding: 28px 24px 20px; }
+  .face-studio .sim-screen { max-width: 280px; }
+  .face-studio .make-controls .card { padding: 24px; }
+  .face-studio .hint { font-size: .7rem; }
+  .face-studio .make-sliders label, .face-studio .make-checks label, .face-studio .make-seg label, .face-studio .chip { font-size: .75rem; }
+  .finish-heading { margin-top: 40px; }
+  .make-delivery .card { padding: 24px; }
+  .face-studio .make-gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

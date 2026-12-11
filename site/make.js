@@ -27,6 +27,7 @@
   const pct = (v) => Math.round(v * 100) + "%";
 
   function syncForm() {
+    $("preview-name").textContent = th.name;
     if (document.activeElement !== $("f-name")) $("f-name").value = th.name;
     for (const el of document.querySelectorAll("input[type=color][data-key]")) el.value = hex(th[el.dataset.key]);
     for (const el of document.querySelectorAll("input[type=range][data-key]")) {
@@ -176,18 +177,26 @@
       cycleI = (cycleI + 1) % CYCLE.length;
       eyes.base = eyes.shown = CYCLE[cycleI];
       cycleAt = t + (CYCLE[cycleI] === "neutral" ? 3500 : 2200);
+      syncMood();
     }
     ctx.setTransform(canvas.width / DF.W, 0, 0, canvas.height / DF.W, 0, 0);
     DF.draw(ctx, th, eyes, dt, t, { reduced });
     requestAnimationFrame(frame);
   }
+  function syncMood() {
+    for (const b of document.querySelectorAll("[data-expr]")) {
+      b.setAttribute("aria-pressed", String(b.dataset.expr === eyes.base));
+    }
+  }
   function bindPreview() {
+    syncMood();
     for (const b of document.querySelectorAll("[data-expr]")) {
       b.addEventListener("click", () => {
         eyes.base = eyes.shown = b.dataset.expr;
         eyes.reactUntil = 0;
         pinnedUntil = now() + 6000;
         cycleAt = pinnedUntil;
+        syncMood();
       });
     }
     canvas.addEventListener("pointermove", (e) => {

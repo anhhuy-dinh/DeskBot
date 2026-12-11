@@ -9,8 +9,9 @@
 <meta name="description" content="Design your own DeskBot face: colours, eye shape, mouth and accessories. Share it as a link, or send it to your DeskBot over USB.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="make.css">
 </head>
-<body>
+<body class="face-studio">
 <a class="skip" href="#main">Skip to content</a>
 <header class="site-header">
   <div class="wrap">
@@ -19,27 +20,33 @@
   </div>
 </header>
 <main id="main" class="wrap sim-main">
-<div class="sim-intro">
-  <h1>Make a face.</h1>
-  <p class="lead">Pick colours, eyes, a mouth and a few accessories. Share it, or send it to your DeskBot.</p>
+<div class="studio-intro">
+  <div><p class="eyebrow">THE DESKBOT FACE STUDIO</p><h1>A little face.<br>A lot of personality.</h1></div>
+  <div class="studio-intro-note"><p>Make a face that feels like you. <br>Play with the details. Bring it to life.</p><a href="#gallery">Find your starting point <span aria-hidden="true">↗</span></a></div>
 </div>
 
 <div class="make-layout">
   <div class="make-preview">
-    <canvas id="face-preview" class="sim-screen" width="466" height="466" role="img" aria-label="Preview of your face"></canvas>
+    <div class="preview-heading"><span class="eyebrow">YOUR CREATION</span><span class="live-label"><span aria-hidden="true"></span> Live preview</span></div>
+    <div class="preview-stage"><canvas id="face-preview" class="sim-screen" width="466" height="466" role="img" aria-label="Preview of your face"></canvas></div>
+    <h2 id="preview-name">my face</h2>
+    <p class="preview-note">A tiny companion, with your signature.</p>
+    <div class="mood-heading"><span>Try a little mood</span><span aria-hidden="true">↓</span></div>
     <div class="make-exprs" role="group" aria-label="Preview a mood">
-      <button type="button" class="secondary" data-expr="neutral">Calm</button>
-      <button type="button" class="secondary" data-expr="happy">Happy</button>
-      <button type="button" class="secondary" data-expr="love">Love</button>
-      <button type="button" class="secondary" data-expr="surprised">Wow</button>
-      <button type="button" class="secondary" data-expr="angry">Grumpy</button>
-      <button type="button" class="secondary" data-expr="asleep">Asleep</button>
+      <button type="button" class="secondary" data-expr="neutral"><span class="mood-icon" aria-hidden="true">◡</span>Calm</button>
+      <button type="button" class="secondary" data-expr="happy"><span class="mood-icon" aria-hidden="true">⌣</span>Happy</button>
+      <button type="button" class="secondary" data-expr="love"><span class="mood-icon" aria-hidden="true">♡</span>Love</button>
+      <button type="button" class="secondary" data-expr="surprised"><span class="mood-icon" aria-hidden="true">○</span>Wow</button>
+      <button type="button" class="secondary" data-expr="angry"><span class="mood-icon" aria-hidden="true">⌢</span>Grumpy</button>
+      <button type="button" class="secondary" data-expr="asleep"><span class="mood-icon" aria-hidden="true">☾</span>Asleep</button>
     </div>
+    <p class="preview-tip">Move your cursor. Say hello.</p>
   </div>
 
   <form id="editor" class="make-controls" autocomplete="off" novalidate>
     <section class="card">
-      <h2 class="legend">Name</h2>
+      <h2 class="legend"><span class="section-index">01</span> Make it yours</h2>
+      <label class="control-caption" for="f-name">Face name</label>
       <div class="field">
         <input type="text" id="f-name" maxlength="16" spellcheck="false" autocapitalize="off" aria-describedby="name-hint">
         <select id="f-start" aria-label="Start from a built-in theme"><option value="">Start from&hellip;</option></select>
@@ -48,17 +55,17 @@
     </section>
 
     <section class="card">
-      <h2 class="legend">Colours</h2>
+      <h2 class="legend"><span class="section-index">02</span> Colours</h2>
       <div class="make-colours">
         <label>Eyes <input type="color" data-key="eye"></label>
         <label>Accent <input type="color" data-key="accent"></label>
         <label>Background <input type="color" data-key="bg"></label>
       </div>
-      <p class="hint">Accent: love eyes, blush and accessories. A black background saves power.</p>
+      <p class="hint">Accent adds colour to love eyes, blush and accessories. Black saves screen power.</p>
     </section>
 
     <section class="card">
-      <h2 class="legend">Eyes</h2>
+      <h2 class="legend"><span class="section-index">03</span> Eyes</h2>
       <div class="make-sliders">
         <label>Size <output data-for="size"></output><input type="range" data-key="size" data-div="100" min="60" max="130" step="5"></label>
         <label>Width <output data-for="eye_w"></output><input type="range" data-key="eye_w" data-div="100" min="70" max="130" step="5"></label>
@@ -73,7 +80,7 @@
     </section>
 
     <section class="card">
-      <h2 class="legend">Mouth</h2>
+      <h2 class="legend"><span class="section-index">04</span> Mouth</h2>
       <div class="make-seg" role="radiogroup" aria-label="Mouth style">
         <label><input type="radio" name="mouth" value="line"> Smile</label>
         <label><input type="radio" name="mouth" value="cat"> Cat</label>
@@ -86,13 +93,19 @@
     </section>
 
     <section class="card">
-      <h2 class="legend">Accessories</h2>
+      <h2 class="legend"><span class="section-index">05</span> Accessories</h2>
       <div class="make-chips" id="acc-chips" role="group" aria-label="Accessories"></div>
       <p class="hint">Two or three look best.</p>
     </section>
 
-    <section class="card">
-      <h2 class="legend">Share</h2>
+    </form>
+</div>
+
+<div class="finish-heading"><p class="eyebrow">LOOKING GOOD</p><h2>Ready to meet the world?</h2><p>Keep it, share it, or give your DeskBot a new look.</p></div>
+<div class="make-delivery">
+    <section class="card share-card">
+      <h2 class="legend">Made by you. Shared with anyone.</h2>
+      <p class="hint">Your whole creation, in one little link.</p>
       <div class="actions">
         <button type="button" id="copy-link">Copy share link</button>
         <a class="btn secondary" id="try-link" href="try.html">Try it in the simulator</a>
@@ -126,11 +139,11 @@
       <h3>On your DeskBot</h3>
       <ul id="bot-faces" class="make-bot-faces"><li class="muted">Connect to see the faces saved on it (up to 8).</li></ul>
     </section>
-  </form>
 </div>
 
 <section class="make-gallery" id="gallery" aria-labelledby="gallery-title">
-  <h2 id="gallery-title">Faces to start from</h2>
+  <p class="eyebrow">A LITTLE INSPIRATION</p>
+  <h2 id="gallery-title">Find a face. Make it yours.</h2>
   <p class="muted">Made by DeskBot owners. Pick one to edit it or save it on your DeskBot. Made one you like? Press <strong>Submit to the gallery</strong>.</p>
   <ul id="gallery-list" class="make-gallery-grid"></ul>
   <p id="gallery-note" class="muted" role="status"></p>
