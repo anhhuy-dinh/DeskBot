@@ -1,0 +1,37 @@
+name: Add my face to the gallery
+description: Share a DeskBot face you made, for the gallery on the website.
+title: "Face: "
+labels: ["face"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for sharing! Make the face on the [Make a face](https://anhhuy-dinh.github.io/DeskBot/make.html) page,
+        then press "Submit to the gallery" there: it fills in this form for you.
+  - type: input
+    id: face_name
+    attributes:
+      label: Name
+      description: Up to 16 letters, digits, spaces, _ or -.
+    validations:
+      required: true
+  - type: input
+    id: code
+    attributes:
+      label: Theme code
+      description: Starts with v1; (the "Theme code" box on the Make a face page).
+      placeholder: "v1;n=my face;e=35E6FF;..."
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else?
+      description: Optional. What inspired it, how it looks best.
+  - type: checkboxes
+    id: terms
+    attributes:
+      label: Sharing
+      options:
+        - label: I made this face myself. It isn't a copy of a character or logo, and it can be shared under the project's MIT license.
+          required: true

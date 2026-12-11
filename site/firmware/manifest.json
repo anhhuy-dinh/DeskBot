@@ -1,6 +1,6 @@
 {
   "name": "DeskBot",
-  "version": "0.1.0-46a6852",
+  "version": "0.1.0-128c4b0",
   "new_install_prompt_erase": true,
   "new_install_improv_wait_time": 0,
   "builds": [

@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "themes": [
+    {
+      "name": "owl",
+      "file": "owl.json",
+      "code": "v1;n=owl;e=FFD15C;a=EE4B6A;b=000000;s=100;w=110;h=110;r=100;sp=104;g=1;sh=1;m=cat;mt=10;mw=100;x=glasses+cheeks"
+    },
+    {
+      "name": "frog",
+      "file": "frog.json",
+      "code": "v1;n=frog;e=7CD957;a=FF7AA2;b=000000;s=95;w=120;h=85;r=140;sp=122;g=1;sh=1;m=line;mt=9;mw=135;x=cheeks"
+    },
+    {
+      "name": "royal",
+      "file": "royal.json",
+      "code": "v1;n=royal;e=B48CFF;a=FFD23F;b=000000;s=100;w=100;h=105;r=90;sp=98;g=1;sh=1;m=line;mt=10;mw=90;x=crown"
+    },
+    {
+      "name": "party",
+      "file": "party.json",
+      "code": "v1;n=party;e=35E6FF;a=FF5FA2;b=000000;s=95;w=100;h=100;r=60;sp=100;g=1;sh=1;m=line;mt=12;mw=110;x=hat+freckles"
+    }
+  ]
+}

@@ -17,6 +17,9 @@
   const now = () => performance.now();
 
   const DEFAULT_NAME = "my face";
+  // A prefilled issue (.github/ISSUE_TEMPLATE/theme.yml); a person reviews it before it
+  // reaches the gallery (scripts/add_theme.py).
+  const SUBMIT = "https://github.com/anhhuy-dinh/DeskBot/issues/new?template=theme.yml";
   let th = Object.assign(DT.defaults(), { name: DEFAULT_NAME });
 
   // ------------------------------------------------------------------ the theme <-> the form
@@ -49,6 +52,8 @@
     try { history.replaceState(null, "", "#" + part); } catch (e) { /* file:// */ }
     if (document.activeElement !== $("f-code")) $("f-code").value = DT.format(th);
     $("try-link").href = "try.html?" + part;
+    $("submit-link").href = SUBMIT + "&title=" + encodeURIComponent("Face: " + th.name) +
+      "&face_name=" + encodeURIComponent(th.name) + "&code=" + encodeURIComponent(DT.format(th));
     syncForm();
   }
 
@@ -210,7 +215,7 @@
     $("send").disabled = !ready;
     $("preview-bot").disabled = !ready;
     $("connect").disabled = busy || !bot;
-    for (const b of document.querySelectorAll("#bot-faces button")) b.disabled = !ready;
+    for (const b of document.querySelectorAll("#bot-faces button, #gallery-list button[data-bot]")) b.disabled = !ready;
   }
   function setConnected(on) {
     $("conn-dot").classList.toggle("on", on);
@@ -246,12 +251,13 @@
     if (bot.isOpen()) await run(listFaces);
   }
 
-  async function sendFace() {
-    const code = DT.format(th);
+  async function sendFace(face) {
+    const t = face || th;
+    const code = DT.format(t);
     const r = await bot.ask("theme add " + code, /^THEME (ok|error)/, /^THEME (ok|error)/, 5000);
     const line = r.lines[r.lines.length - 1] || "";
     if (!r.ok) result("bot-result", NO_ANSWER, "bad");
-    else if (line.startsWith("THEME ok")) result("bot-result", `Saved "${th.name}" on DeskBot. It's wearing it now; it's also in the theme gallery (swipe right).`, "ok");
+    else if (line.startsWith("THEME ok")) result("bot-result", `Saved "${t.name}" on DeskBot. It's wearing it now; it's also in the theme gallery (swipe right).`, "ok");
     else if (/full/.test(line)) result("bot-result", "DeskBot already has 8 faces. Remove one below, then save again.", "bad");
     else if (/reserved-name/.test(line)) result("bot-result", "That name belongs to a built-in theme. Pick another name.", "bad");
     else result("bot-result", "DeskBot couldn't read this face. Update its firmware on the Flash page.", "bad");
@@ -337,9 +343,120 @@
     }
     $("connect").addEventListener("click", connect);
     $("disconnect").addEventListener("click", () => bot.disconnect().then(() => result("bot-result", "Disconnected.", "")));
-    $("send").addEventListener("click", () => run(sendFace));
+    $("send").addEventListener("click", () => run(() => sendFace(th)));
     $("preview-bot").addEventListener("click", () => run(previewOnBot));
     window.addEventListener("pagehide", () => { if (bot.isOpen()) bot.disconnect(); });
+    refresh();
+  }
+
+  // ------------------------------------------------------------------ the gallery
+  // site/themes/index.json, written by scripts/add_theme.py. Every code is parsed again
+  // here and drawn with DeskFace; names and credits only ever go in as text.
+  const cards = [];
+  let galleryLast = now();
+
+  function galleryFrame() {
+    const t = now(), dt = Math.min(0.1, (t - galleryLast) / 1000);
+    galleryLast = t;
+    let any = false;
+    for (const c of cards) {
+      if (!c.shown) continue;
+      any = true;
+      if (t >= c.cycleAt) {
+        c.i = (c.i + 1) % CYCLE.length;
+        c.eyes.base = c.eyes.shown = CYCLE[c.i];
+        c.cycleAt = t + (CYCLE[c.i] === "neutral" ? 3000 + Math.random() * 2000 : 2200);
+      }
+      c.ctx.setTransform(c.canvas.width / DF.W, 0, 0, c.canvas.height / DF.W, 0, 0);
+      DF.draw(c.ctx, c.t, c.eyes, dt, t, { reduced });
+    }
+    if (any && !reduced && !document.hidden) requestAnimationFrame(galleryFrame);
+    else galleryRunning = false;
+  }
+  let galleryRunning = false;
+  function wakeGallery() {
+    if (galleryRunning || reduced || document.hidden) return;
+    galleryRunning = true;
+    galleryLast = now();
+    requestAnimationFrame(galleryFrame);
+  }
+
+  function galleryCard(t, by) {
+    const li = document.createElement("li");
+    li.className = "card";
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 360;
+    canvas.setAttribute("role", "img");
+    canvas.setAttribute("aria-label", `The ${t.name} face`);
+    const h = document.createElement("h3");
+    h.textContent = t.name;
+    li.append(canvas, h);
+    if (by) {
+      const p = document.createElement("p");
+      p.className = "by muted";
+      p.textContent = "by @" + by;
+      li.appendChild(p);
+    }
+    const actions = document.createElement("div");
+    actions.className = "actions";
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "secondary";
+    edit.textContent = "Edit";
+    edit.setAttribute("aria-label", `Edit ${t.name}`);
+    edit.addEventListener("click", () => {
+      setTheme(t);
+      result("share-result", `Loaded "${t.name}". Change anything you like.`, "ok");
+      $("main").scrollIntoView({ behavior: reduced ? "auto" : "smooth" });
+    });
+    const save = document.createElement("button");
+    save.type = "button";
+    save.textContent = "Save";
+    save.dataset.bot = "1";
+    save.disabled = true;
+    save.title = "Connect DeskBot first (Send to DeskBot, above)";
+    save.setAttribute("aria-label", `Save ${t.name} on DeskBot`);
+    save.addEventListener("click", () => run(() => sendFace(t)));
+    actions.append(edit, save);
+    li.appendChild(actions);
+    const c = { t, canvas, ctx: canvas.getContext("2d"), eyes: DF.createEyes(now()), i: 0,
+      cycleAt: now() + 1500 + Math.random() * 3000, shown: false };
+    cards.push(c);
+    c.ctx.setTransform(canvas.width / DF.W, 0, 0, canvas.height / DF.W, 0, 0);
+    DF.draw(c.ctx, t, c.eyes, 0, now(), { reduced: true });  // a still frame until it scrolls into view
+    return { li, c };
+  }
+
+  async function loadGallery() {
+    const ul = $("gallery-list"), note = $("gallery-note");
+    let index;
+    try {
+      const r = await fetch("themes/index.json", { cache: "no-cache" });
+      if (!r.ok) throw new Error(String(r.status));
+      index = await r.json();
+    } catch (e) {
+      note.textContent = "The gallery couldn't load. Reload the page to try again.";
+      return;
+    }
+    const seen = new Set();
+    const io = "IntersectionObserver" in window ? new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        const c = cards.find((x) => x.canvas === e.target);
+        if (c) c.shown = e.isIntersecting;
+      }
+      wakeGallery();
+    }) : null;
+    for (const e of (index && Array.isArray(index.themes) ? index.themes : [])) {
+      const t = e && typeof e.code === "string" ? DT.parse(e.code) : null;
+      if (!t || seen.has(t.name.toLowerCase())) continue;
+      seen.add(t.name.toLowerCase());
+      const by = typeof e.by === "string" && /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(e.by) ? e.by : "";
+      const { li, c } = galleryCard(t, by);
+      ul.appendChild(li);
+      if (io) io.observe(c.canvas);
+    }
+    if (!cards.length) note.textContent = "No faces here yet. Be the first!";
+    document.addEventListener("visibilitychange", wakeGallery);
     refresh();
   }
 
@@ -363,6 +480,7 @@
   $("reset").addEventListener("click", () => { setTheme({ name: DEFAULT_NAME }); result("share-result", "", ""); });
   bindPreview();
   bindBot();
+  loadGallery();
   if (/[?&]selftest\b/.test(location.search)) {
     const fails = DT.selfTest();
     result("share-result", fails.length ? "Self-test failed: " + fails.join("; ") : "Self-test: all theme code vectors OK.", fails.length ? "bad" : "ok");

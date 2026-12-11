@@ -51,7 +51,7 @@ Web Serial works in desktop Chrome, Edge and Opera only (not Safari, Firefox or 
 | 🔊 **Funny sounds** | Boings, giggles and slide whistles, all synthesized on the bot (no audio files) |
 | ⏰ **Clock tools** | Clock, daily alarm, timer, stopwatch and pomodoro |
 | 🎲 **Mini games** | Dice, coin flip and tic-tac-toe (it never loses) |
-| 🎨 **Themes** | 7 built-in themes, plus your own faces with accessories (over USB or from the microSD card) |
+| 🎨 **Themes** | 7 built-in themes, plus your own faces with accessories: [make one in the browser](https://anhhuy-dinh.github.io/DeskBot/make.html), share it as a link |
 | 📱 **Phone page** | Settings and a live screen preview at `http://deskbot.local` |
 | 🔌 **Offline first** | The pet needs no Wi-Fi; Muse and the phone page do |
 
@@ -235,7 +235,11 @@ The safety check fails if anything under `site/` contains a `.env` value, an SDK
 
 ## 🎨 Custom themes
 
-Design your own face: colours, eye shape, mouth, and accessories (bow, party hat, glasses, antenna, cat ears, crown, cheeks, freckles). A face is one line of text, a **theme code**:
+Design your own face: colours, eye shape, mouth, and accessories (bow, party hat, glasses, antenna, cat ears, crown, cheeks, freckles).
+
+👉 **[Make a face](https://anhhuy-dinh.github.io/DeskBot/make.html)** in your browser: live preview, a share link, a gallery of faces to start from, and **Save on DeskBot** over USB (Chrome or Edge). Made one you like? Press **Submit to the gallery** on that page.
+
+A face is one line of text, a **theme code**:
 
 ```text
 v1;n=owl;e=FFD166;a=EF476F;w=110;h=110;sp=104;m=cat;mt=8;x=glasses+cheeks
@@ -271,6 +275,19 @@ python scripts/pet_cli.py cmd "theme remove owl"
 ```
 
 The JSON keys are `eye` (required), `accent`, `background`, `size` (`0.6`–`1.3`), `roundness` (`0.1`–`1.5`), `eye_w`, `eye_h` (`0.7`–`1.3`), `spacing` (`70`–`130`), `glint`, `shading`, `mouth`, `mouth_thickness`, `mouth_width` (`0.6`–`1.4`) and `accessories`. Examples are in [`sd-card/themes/`](sd-card/themes/).
+
+<details>
+<summary>🖼️ Adding a face to the gallery (maintainers)</summary>
+
+Submissions arrive as issues from the [face form](.github/ISSUE_TEMPLATE/theme.yml). Check the face looks original (no copied characters or logos), then:
+
+```sh
+python3 scripts/add_theme.py --by <github-user> '<theme code>'   # writes site/themes/<name>.json and index.json
+python3 scripts/add_theme.py --selftest                           # parser matches the firmware's test vectors
+```
+
+It refuses bad codes, built-in or reserved names and names already in the gallery. Commit `site/themes/` and push.
+</details>
 
 ---
 

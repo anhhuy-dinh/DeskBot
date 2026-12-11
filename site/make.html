@@ -97,6 +97,7 @@
         <button type="button" id="copy-link">Copy share link</button>
         <a class="btn secondary" id="try-link" href="try.html">Try it in the simulator</a>
         <button type="button" id="download" class="secondary">Download for SD card</button>
+        <a class="btn secondary" id="submit-link" href="https://github.com/anhhuy-dinh/DeskBot/issues/new?template=theme.yml" target="_blank" rel="noopener noreferrer">Submit to the gallery</a>
         <button type="button" id="reset" class="secondary">Start over</button>
       </div>
       <label for="f-code">Theme code</label>
@@ -127,6 +128,13 @@
     </section>
   </form>
 </div>
+
+<section class="make-gallery" id="gallery" aria-labelledby="gallery-title">
+  <h2 id="gallery-title">Faces to start from</h2>
+  <p class="muted">Made by DeskBot owners. Pick one to edit it or save it on your DeskBot. Made one you like? Press <strong>Submit to the gallery</strong>.</p>
+  <ul id="gallery-list" class="make-gallery-grid"></ul>
+  <p id="gallery-note" class="muted" role="status"></p>
+</section>
 </main>
 <footer class="site-footer">
   <div class="wrap">

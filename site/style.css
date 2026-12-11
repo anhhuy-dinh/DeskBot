@@ -545,6 +545,15 @@ summary::before { border: 0; }
 .make-bot-faces li { display: flex; align-items: center; gap: 12px; font-weight: 600; }
 .make-bot-faces li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .make-icon { width: 56px; height: 56px; flex: none; }
+.make-gallery { max-width: 1060px; margin: 56px auto 0; }
+.make-gallery h2 { margin: 0 0 6px; }
+.make-gallery-grid { list-style: none; padding: 0; margin: 20px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.make-gallery-grid li { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px; text-align: center; }
+.make-gallery-grid canvas { width: 100%; max-width: 180px; aspect-ratio: 1; border-radius: 50%; }
+.make-gallery-grid h3 { margin: 4px 0 0; font-size: 1.05rem; overflow-wrap: anywhere; }
+.make-gallery-grid .by { margin: 0; font-size: 0.8rem; }
+.make-gallery-grid .actions { margin: 4px 0 0; justify-content: center; gap: 8px; }
+.make-gallery-grid .actions button { font-size: 0.8rem; padding: 8px 12px; }
 .bad-text { color: var(--bad); }
 input[aria-invalid="true"] { border-color: var(--bad); }
 @media (max-width: 860px) {
