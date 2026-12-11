@@ -7,7 +7,7 @@
 #include <cstdint>
 
 #include "expressions.h"
-#include "ribbon.h"
+#include "accessories.h"
 #include "talk_motion.h"
 #include "themes.h"
 
@@ -60,8 +60,15 @@ private:
     };
 
     static void TimerCb(lv_timer_t* t);
-    static void RibbonDrawCb(lv_event_t* e);
-    void LayoutRibbon(int cx, int cy);
+    static void AccessoryDrawCb(lv_event_t* e);
+    // Rebuilds the accessory parts for the theme and the face's resting place.
+    void BuildAccessories();
+    void LayoutAccessories(int dx, int dy);
+    bool MouthShown() const { return mouth_enabled_ && theme_.mouth != MouthStyle::None; }
+    // The theme's resting eye size and eye-centre distance from the face centre, px.
+    float EyeW() const;
+    float EyeH() const;
+    int Spacing() const;
     void Tick();
     void CreateEye(EyeObjs& o);
     void LayoutEye(EyeObjs& o, const EyeShape& s, bool mirror, int cx, int cy, float extra_h,
@@ -96,8 +103,21 @@ private:
     lv_obj_t* mouth_box_ = nullptr;   // clips mouth_fill_ to make a "D" grin
     lv_obj_t* mouth_fill_ = nullptr;
     lv_point_precise_t mouth_pts_[kMouthPts];
-    lv_obj_t* ribbon_ = nullptr;  // the theme's bow; drawn by RibbonDrawCb
-    RibbonShape ribbon_shape_{};
+    // The theme's accessories: one object for the head ones, one for the face ones (both
+    // over the eyes, so the eyelids never hide them), each drawn by
+    // AccessoryDrawCb from parts in screen coordinates for the resting face (the object
+    // just moves with the face). Parts live in PSRAM.
+    struct AccLayer {
+        lv_obj_t* obj = nullptr;
+        int first = 0, count = 0;  // range in acc_->parts
+        int x = 0, y = 0;          // resting top-left of the object
+    };
+    struct AccStore {
+        AccessoryParts scratch;
+        AccPart parts[kAccessoryCount * AccessoryParts::kMax];
+    };
+    AccStore* acc_ = nullptr;
+    AccLayer acc_head_{}, acc_face_{};
     bool accent_ = false;
 
     // gaze

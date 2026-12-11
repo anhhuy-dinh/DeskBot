@@ -5,6 +5,7 @@
 #include <random>
 #include <algorithm>
 #include <string>
+#include <vector>
 
 #include "expressions.h"
 #include "mood.h"
@@ -21,6 +22,8 @@
 #include "touch_gesture.h"
 #include "voice_endpoint.h"
 #include "ribbon.h"
+#include "theme_code.h"
+#include "accessories.h"
 #include "tts_stream.h"
 #include "talk_motion.h"
 
@@ -431,8 +434,8 @@ static void TestMusePairingVectors() {
 static void TestRibbon() {
     int pink = BuiltinThemeIndex("pink");
     CHECK(pink >= 0);
-    CHECK(pink >= 0 && BuiltinTheme(pink).ribbon);
-    CHECK(!BuiltinTheme(0).ribbon);
+    CHECK(pink >= 0 && BuiltinTheme(pink).Has(kAccBow));
+    CHECK(!BuiltinTheme(0).Has(kAccBow));
     for (float tilt : {-25.0f, -12.0f, 0.0f, 12.0f, 25.0f}) {
         RibbonShape r = MakeRibbon(150, 100, tilt);
         for (const auto& p : r.parts) {
@@ -450,6 +453,115 @@ static void TestRibbon() {
     float sum = 0;
     for (const auto& p : r.parts) sum += p.circle ? p.p[0].x - 75 : (p.p[0].x + p.p[1].x + p.p[2].x) / 3 - 75;
     CHECK(sum > -1 && sum < 1);
+}
+
+// Theme codes: what a parsed code means, shared with site/theme_code.js (keep the
+// vectors in step with it).
+static void TestThemeCodeVectors() {
+    EyeTheme t;
+    // 1. Canonical: formats back to itself.
+    const char* full = "v1;n=ocean;e=2EC4FF;a=FF70A6;b=000000;s=105;w=90;h=120;r=80;sp=110;g=0;sh=1;m=cat;mt=12;mw=80;x=bow+glasses";
+    CHECK(ParseThemeCode(full, &t));
+    CHECK(t.name == "ocean" && t.eye == 0x2EC4FF && t.accent == 0xFF70A6 && t.bg == 0);
+    CHECK(std::fabs(t.size - 1.05f) < 1e-4f && std::fabs(t.eye_w - 0.9f) < 1e-4f && std::fabs(t.eye_h - 1.2f) < 1e-4f);
+    CHECK(std::fabs(t.roundness - 0.8f) < 1e-4f && t.spacing == 110 && !t.glint && t.shading);
+    CHECK(t.mouth == MouthStyle::Cat && t.mouth_thickness == 12 && std::fabs(t.mouth_width - 0.8f) < 1e-4f);
+    CHECK(t.accessories == (kAccBow | kAccGlasses));
+    CHECK(FormatThemeCode(t) == full);
+    // 2. Minimal: everything else keeps the defaults (today's look).
+    CHECK(ParseThemeCode("v1;n=Plain Jane", &t));
+    CHECK(FormatThemeCode(t) == "v1;n=Plain Jane;e=35E6FF;a=FF5FA2;b=000000;s=100;w=100;h=100;r=100;sp=98;g=1;sh=1;m=line;mt=10;mw=100;x=");
+    // 3. Out of range, unknown keys/accessories, odd order: clamped and ignored.
+    CHECK(ParseThemeCode("v1;x=crown+jetpack+cat_ears;s=500;w=10;sp=999;mt=1;zz=9;m=wobbly;n=x_1-2;", &t));
+    CHECK(FormatThemeCode(t) == "v1;n=x_1-2;e=35E6FF;a=FF5FA2;b=000000;s=130;w=70;h=100;r=100;sp=130;g=1;sh=1;m=line;mt=5;mw=100;x=cat_ears+crown");
+}
+
+static void TestThemeCode() {
+    TestThemeCodeVectors();
+    EyeTheme t;
+    t.name = "keep";
+    // Rejected: no version / another version first, no name, bad names, colours, numbers.
+    for (const char* bad : {"", "n=a;v1", "v2;n=a", "v1", "v1;n=", "v1;n=a=b", "v1;n=12345678901234567",
+                            "v1;n=a/b", "v1;n=a;e=12345", "v1;n=a;e=GGGGGG", "v1;n=a;e=#123456", "v1;n=a;s=1.5",
+                            "v1;n=a;s=", "v1;n=a;g=2", "v1;n=a;sh=yes"}) {
+        EyeTheme u = t;
+        CHECK(!ParseThemeCode(bad, &u));
+        CHECK(u.name == "keep");  // untouched on failure
+    }
+    CHECK(!ParseThemeCode(std::string("v1;n=a;") + std::string(200, ';'), &t));
+    // Every built-in theme, and the longest possible code, round-trip within the limit.
+    for (int i = 0; i < BuiltinThemeCount(); ++i) {
+        EyeTheme u;
+        std::string code = FormatThemeCode(BuiltinTheme(i));
+        CHECK(ParseThemeCode(code, &u));
+        CHECK(FormatThemeCode(u) == code);
+        CHECK(u.name == BuiltinTheme(i).name && u.accessories == BuiltinTheme(i).accessories);
+    }
+    EyeTheme big;
+    big.name = "Sixteen chars ok";
+    big.mouth = MouthStyle::None;
+    big.accessories = (1u << kAccessoryCount) - 1;
+    std::string code = FormatThemeCode(big);
+    CHECK(code.size() <= kMaxThemeCodeLen);
+    EyeTheme back;
+    CHECK(ParseThemeCode(code, &back) && back.accessories == big.accessories && back.mouth == MouthStyle::None);
+}
+
+// Accessories: few parts each; head accessories stay on the round screen for every eye
+// size, shape and spacing a theme code allows, as the face moves about.
+static void TestAccessories() {
+    int checked = 0;
+    for (float s : {0.6f, 0.8f, 1.0f, 1.3f})
+        for (float w : {0.7f, 1.0f, 1.3f})
+            for (float h : {0.7f, 1.0f, 1.3f})
+                for (int sp : {70, 98, 130}) {
+                    FaceAnchors f;
+                    f.size = s;
+                    f.cy = 233 - 24 * s;  // the renderer lifts the eyes for the mouth
+                    EyeTheme t;
+                    t.size = s;
+                    t.eye_w = w;
+                    t.spacing = sp;
+                    f.spacing = EyeSpacingPx(t, 466);
+                    // The eyes stay apart and on the screen.
+                    CHECK(f.spacing - 118 * s * w / 2 >= 0);
+                    CHECK(f.spacing + 118 * s * w / 2 <= 233 - 20 + 0.01f);
+                    if (sp == 98 && s == 1.0f && w == 1.0f) CHECK(std::fabs(f.spacing - 98) < 0.01f);
+                    f.eye_w = 118 * s * w;
+                    f.eye_h = 150 * s * h;
+                    for (int b = 0; b < kAccessoryCount; ++b) {
+                        Accessory a = static_cast<Accessory>(1u << b);
+                        AccessoryParts p = MakeAccessory(a, f);
+                        if (p.count == 0) std::printf("  empty %s s=%.1f w=%.1f h=%.1f sp=%d\n", AccessoryName(b), s, w, h, sp);
+                        CHECK(p.count > 0 && p.count <= AccessoryParts::kMax);
+                        if (AccessoryOnFace(a)) continue;
+                        for (int i = 0; i < p.count; ++i) {
+                            const AccPart& q = p.parts[i];
+                            // The part's outline points (circles: the edge), each with its
+                            // stroke, at the farthest the face moves.
+                            std::vector<std::pair<AccPoint, float>> pts;
+                            if (q.kind == AccKind::Tri) for (auto v : q.p) pts.push_back({v, 0.0f});
+                            if (q.kind == AccKind::Circle) pts.push_back({q.p[0], q.r});
+                            if (q.kind == AccKind::Rect || q.kind == AccKind::Ring)
+                                for (float x : {q.p[0].x, q.p[1].x})
+                                    for (float y : {q.p[0].y, q.p[1].y}) pts.push_back({{x, y}, q.w / 2});
+                            if (q.kind == AccKind::Line) pts = {{q.p[0], q.w / 2}, {q.p[1], q.w / 2}};
+                            for (auto [pt, pad] : pts) {
+                                float dx = std::fabs(pt.x - 233) + f.move_x, dy = std::fabs(pt.y - 233) + f.move_y;
+                                bool in = std::hypot(dx, dy) + pad <= 233;
+                                if (!in) std::printf("  acc %s s=%.1f w=%.1f h=%.1f sp=%d part %d\n", AccessoryName(b), s, w, h, sp, i);
+                                CHECK(in);
+                            }
+                        }
+                        ++checked;
+                    }
+                }
+    CHECK(checked > 0);
+    // At the default face, a hat is drawn at full size (not shrunk to nothing).
+    AccessoryParts hat = MakeAccessory(kAccHat, FaceAnchors{});
+    float x1, y1, x2, y2;
+    AccessoryBounds(hat.parts.data(), hat.count, &x1, &y1, &x2, &y2);
+    CHECK(y2 - y1 > 70);
 }
 
 // Two quick taps in the same spot: the first still reports Tap at once (no delay for
@@ -894,6 +1006,8 @@ static void TestTalkMotion() {
 
 int main() {
     TestRibbon();
+    TestThemeCode();
+    TestAccessories();
     TestMusePairingVectors();
     TestPomodoro();
     TestTimerClock();

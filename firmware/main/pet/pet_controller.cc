@@ -26,6 +26,7 @@
 #include "pet_display.h"
 #include "qmi8658.h"
 #include "settings.h"
+#include "theme_code.h"
 #include "sfx.h"
 #include "wifi_manager.h"
 #if CONFIG_PET_MUSE
@@ -190,8 +191,14 @@ void PetController::MountSdAndLoadThemes() {
     ESP_LOGI(TAG, "SD card mounted: %s, %llu MB", card->cid.name,
              (unsigned long long)card->csd.capacity * card->csd.sector_size / (1024 * 1024));
 
-    // Custom themes: /sdcard/themes/<name>.json
-    //   {"name":"ocean","eye":"#2EC4FF","accent":"#FF70A6","size":1.1,"roundness":0.8,"ribbon":true}
+    // Custom themes: /sdcard/themes/<name>.json, either a theme code (as made on the
+    // website)
+    //   {"code":"v1;n=ocean;e=2EC4FF;a=FF70A6;s=110;r=80;x=bow"}
+    // or keys:
+    //   {"name":"ocean","eye":"#2EC4FF","accent":"#FF70A6","background":"#000000",
+    //    "size":1.1,"roundness":0.8,"eye_w":1.0,"eye_h":1.0,"spacing":98,"glint":true,
+    //    "shading":true,"mouth":"line","mouth_thickness":10,"mouth_width":1.0,
+    //    "accessories":["bow","glasses"]}    ("ribbon":true still means the bow)
     DIR* dir = opendir("/sdcard/themes");
     if (!dir) return;
     while (struct dirent* ent = readdir(dir)) {
@@ -211,6 +218,18 @@ void PetController::MountSdAndLoadThemes() {
             continue;
         }
         EyeTheme t;
+        cJSON* code = cJSON_GetObjectItem(root, "code");
+        if (cJSON_IsString(code)) {
+            bool parsed = ParseThemeCode(code->valuestring, &t);
+            cJSON_Delete(root);
+            if (!parsed) {
+                ESP_LOGW(TAG, "Bad theme code in %s", path);
+                continue;
+            }
+            themes_.push_back(t);
+            ESP_LOGI(TAG, "Loaded SD theme '%s'", t.name.c_str());
+            continue;
+        }
         auto str = [&](const char* key) {
             cJSON* v = cJSON_GetObjectItem(root, key);
             return cJSON_IsString(v) ? std::string(v->valuestring) : std::string();
@@ -226,7 +245,28 @@ void PetController::MountSdAndLoadThemes() {
         ParseHexColor(str("background"), t.bg);
         t.size = std::fmin(1.3f, std::fmax(0.6f, num("size", 1.0f)));
         t.roundness = std::fmin(1.5f, std::fmax(0.1f, num("roundness", 1.0f)));
-        t.ribbon = cJSON_IsTrue(cJSON_GetObjectItem(root, "ribbon"));
+        t.eye_w = std::fmin(1.3f, std::fmax(0.7f, num("eye_w", 1.0f)));
+        t.eye_h = std::fmin(1.3f, std::fmax(0.7f, num("eye_h", 1.0f)));
+        t.spacing = static_cast<int>(std::fmin(130.0f, std::fmax(70.0f, num("spacing", 98.0f))));
+        t.mouth_thickness = static_cast<int>(std::fmin(16.0f, std::fmax(5.0f, num("mouth_thickness", 10.0f))));
+        t.mouth_width = std::fmin(1.4f, std::fmax(0.6f, num("mouth_width", 1.0f)));
+        auto flag = [&](const char* key, bool def) {
+            cJSON* v = cJSON_GetObjectItem(root, key);
+            return cJSON_IsBool(v) ? cJSON_IsTrue(v) : def;
+        };
+        t.glint = flag("glint", true);
+        t.shading = flag("shading", true);
+        std::string mouth = str("mouth");
+        if (mouth == "cat") t.mouth = MouthStyle::Cat;
+        else if (mouth == "none") t.mouth = MouthStyle::None;
+        if (flag("ribbon", false)) t.accessories |= kAccBow;
+        cJSON* acc = cJSON_GetObjectItem(root, "accessories");
+        cJSON* item = nullptr;
+        cJSON_ArrayForEach(item, acc) {
+            for (int b = 0; cJSON_IsString(item) && b < kAccessoryCount; ++b) {
+                if (strcmp(item->valuestring, AccessoryName(b)) == 0) t.accessories |= 1u << b;
+            }
+        }
         cJSON_Delete(root);
         if (!ok) {
             ESP_LOGW(TAG, "Theme %s needs an \"eye\" colour", path);
@@ -272,6 +312,16 @@ bool PetController::SetThemeByName(const std::string& name, bool persist) {
         return true;
     }
     return false;
+}
+
+bool PetController::PreviewThemeCode(const std::string& code) {
+    EyeTheme t;
+    if (!ParseThemeCode(code, &t)) return false;
+    if (hal_.display) {
+        DisplayLockGuard lock(hal_.display);
+        ApplyTheme(t);
+    }
+    return true;
 }
 
 void PetController::SetBrightness(int value, bool persist) {

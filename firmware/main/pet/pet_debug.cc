@@ -3,6 +3,8 @@
 //   expr <name>        -> show an expression for 4 s
 //   event <name>       -> inject a sense event (tap, pet, shake, pickup, ...)
 //   theme <name>       -> switch theme
+//   theme try <code>   -> show a theme code until the next theme change (not saved);
+//                         replies THEME ok / THEME error
 //   screen <name>      -> open a UI screen (eyes, menu, dice, coin, ttt, clock)
 //   status             -> print mood/sensor status JSON
 //   wifi <ssid> <pass> | wifi "<ssid>" <pass with spaces> -> save a network, reboot
@@ -339,7 +341,11 @@ void Handle(char* line) {
     } else if (strcmp(line, "event") == 0) {
         pc.DebugEvent(a);
     } else if (strcmp(line, "theme") == 0) {
-        pc.SetThemeByName(a, true);
+        if (a.rfind("try ", 0) == 0) {
+            printf(pc.PreviewThemeCode(a.substr(4)) ? "THEME ok\n" : "THEME error bad code\n");
+        } else {
+            pc.SetThemeByName(a, true);
+        }
     } else if (strcmp(line, "screen") == 0) {
         pc.DebugScreen(a);
     } else if (strcmp(line, "imu") == 0) {

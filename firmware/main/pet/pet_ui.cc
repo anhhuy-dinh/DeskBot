@@ -152,18 +152,27 @@ void DrawAppIcon(lv_obj_t* icon, AppIcon kind, int d) {
     }
 }
 
-// A little face per theme: its eye colour, size and roundness, a blush in its accent
-// colour, and its bow if it has one.
+// A little face per theme: its eye colour, size, shape, spacing and roundness, a glint,
+// its mouth, a blush in its accent colour, and its bow if it has one.
 void DrawThemeIcon(lv_obj_t* icon, const EyeTheme& t, int d) {
     auto k = [d](float v) { return static_cast<int>(v * d / 100.0f); };
-    int ew = k(22 * t.size), eh = k(32 * t.size);
+    int ew = k(22 * t.size * t.eye_w), eh = k(32 * t.size * t.eye_h);
     int radius = std::min(ew / 2, k(9 * t.roundness));
+    int ex = k(18 * t.spacing / 98.0f * t.size);
+    bool mouth = t.mouth != MouthStyle::None;
+    int ey = mouth ? -k(9) : -k(6);
     for (int side : {-1, 1}) {
-        Deco(icon, ew, eh, side * k(18), -k(6), t.eye, radius);
-        lv_obj_t* blush = Deco(icon, k(14), k(7), side * k(24), k(20), t.accent, LV_RADIUS_CIRCLE);
+        Deco(icon, ew, eh, side * ex, ey, t.eye, radius);
+        if (t.glint) Deco(icon, std::max(2, ew / 4), std::max(2, ew / 4), side * ex - ew / 5, ey - eh / 4, 0xFFFFFF, LV_RADIUS_CIRCLE);
+        lv_obj_t* blush = Deco(icon, k(14), k(7), side * k(27), k(14), t.accent, LV_RADIUS_CIRCLE);
         lv_obj_set_style_bg_opa(blush, LV_OPA_50, 0);
     }
-    if (t.ribbon) {
+    if (t.mouth == MouthStyle::Line) {
+        Deco(icon, k(16 * t.mouth_width), std::max(2, k(t.mouth_thickness * 0.35f)), 0, k(22), t.eye, LV_RADIUS_CIRCLE);
+    } else if (t.mouth == MouthStyle::Cat) {
+        Glyph(icon, "w", &lv_font_montserrat_14, t.eye, 0, k(19));
+    }
+    if (t.Has(kAccBow)) {
         Deco(icon, k(14), k(12), k(14), -k(34), t.accent, LV_RADIUS_CIRCLE);
         Deco(icon, k(14), k(12), k(28), -k(34), t.accent, LV_RADIUS_CIRCLE);
         Deco(icon, k(7), k(7), k(21), -k(34), t.accent, LV_RADIUS_CIRCLE);

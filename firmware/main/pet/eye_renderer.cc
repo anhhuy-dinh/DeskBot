@@ -1,5 +1,6 @@
 #include "eye_renderer.h"
 
+#include <esp_heap_caps.h>
 #include <esp_random.h>
 
 #include <algorithm>
@@ -8,9 +9,6 @@
 namespace pet {
 namespace {
 
-constexpr int kBaseEyeW = 118;
-constexpr int kBaseEyeH = 150;
-constexpr int kEyeSpacing = 98;  // centre-to-centre half distance
 constexpr float kGazePxX = 58.0f;
 constexpr float kGazePxY = 42.0f;
 constexpr uint32_t kBlinkMs = 150;
@@ -20,9 +18,6 @@ constexpr int kMouthDrop = 100;   // mouth centre below the screen centre
 constexpr float kMouthHalfW = 42.0f;
 constexpr uint32_t kTearColor = 0x7FD8FF;
 constexpr uint32_t kBlushColor = 0xFF6F91;
-constexpr int kRibbonW = 176;          // the bow's box
-constexpr int kRibbonH = 118;
-constexpr float kRibbonTilt = 16.0f;   // degrees, a jaunty angle over the right eye
 
 lv_color_t Hex(uint32_t rgb) { return lv_color_hex(rgb); }
 
@@ -67,12 +62,14 @@ void EyeRenderer::Create(lv_obj_t* parent, int width, int height) {
     lv_obj_set_style_radius(mouth_fill_, LV_RADIUS_CIRCLE, 0);
     lv_obj_add_flag(mouth_box_, LV_OBJ_FLAG_HIDDEN);
 
-    ribbon_ = PlainObj(root_);
-    lv_obj_set_size(ribbon_, kRibbonW, kRibbonH);
-    lv_obj_set_style_bg_opa(ribbon_, LV_OPA_TRANSP, 0);
-    lv_obj_add_event_cb(ribbon_, RibbonDrawCb, LV_EVENT_DRAW_MAIN, this);
-    ribbon_shape_ = MakeRibbon(kRibbonW, kRibbonH, kRibbonTilt);
-    lv_obj_add_flag(ribbon_, LV_OBJ_FLAG_HIDDEN);
+    acc_head_.obj = PlainObj(root_);  // over the eyes and mouth
+    acc_face_.obj = PlainObj(root_);
+    for (AccLayer* l : {&acc_head_, &acc_face_}) {
+        lv_obj_set_style_bg_opa(l->obj, LV_OPA_TRANSP, 0);
+        lv_obj_add_event_cb(l->obj, AccessoryDrawCb, LV_EVENT_DRAW_MAIN, this);
+        lv_obj_add_flag(l->obj, LV_OBJ_FLAG_HIDDEN);
+    }
+    acc_ = static_cast<AccStore*>(heap_caps_malloc(sizeof(AccStore), MALLOC_CAP_SPIRAM));
 
     zzz_ = lv_label_create(root_);
     lv_label_set_text(zzz_, "z  Z");
@@ -80,6 +77,7 @@ void EyeRenderer::Create(lv_obj_t* parent, int width, int height) {
     lv_obj_add_flag(zzz_, LV_OBJ_FLAG_HIDDEN);
 
     ApplyColors();
+    BuildAccessories();
     uint32_t now = lv_tick_get();
     last_tick_ = now;
     next_blink_ = now + 1500;
@@ -112,11 +110,17 @@ void EyeRenderer::CreateEye(EyeObjs& o) {
 
 void EyeRenderer::SetMouthEnabled(bool enabled) {
     mouth_enabled_ = enabled;
-    if (!enabled) {
+    if (root_ == nullptr) return;
+    if (!MouthShown()) {
         lv_obj_add_flag(mouth_line_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(mouth_box_, LV_OBJ_FLAG_HIDDEN);
     }
+    BuildAccessories();  // the face moves up for the mouth
 }
+
+float EyeRenderer::EyeW() const { return kBaseEyeW * theme_.size * theme_.eye_w; }
+float EyeRenderer::EyeH() const { return kBaseEyeH * theme_.size * theme_.eye_h; }
+int EyeRenderer::Spacing() const { return static_cast<int>(EyeSpacingPx(theme_, static_cast<float>(width_))); }
 
 void EyeRenderer::SetTalkLevel(float level) { talk_level_ = std::clamp(level, 0.0f, 1.0f); }
 
@@ -135,6 +139,7 @@ void EyeRenderer::React(Expression e, uint32_t hold_ms) {
 void EyeRenderer::SetTheme(const EyeTheme& theme) {
     theme_ = theme;
     ApplyColors();
+    SetMouthEnabled(mouth_enabled_);  // hides the mouth for "none"; rebuilds accessories
 }
 
 void EyeRenderer::LookAt(float x, float y, uint32_t hold_ms) {
@@ -178,59 +183,142 @@ void EyeRenderer::ApplyColors() {
     lv_obj_set_style_text_color(zzz_, Hex(theme_.eye), 0);
     lv_obj_set_style_line_color(mouth_line_, eye, 0);
     lv_obj_set_style_bg_color(mouth_fill_, mid, 0);
-    if (theme_.ribbon) {
-        lv_obj_remove_flag(ribbon_, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_invalidate(ribbon_);  // its colours come from the theme
-    } else {
-        lv_obj_add_flag(ribbon_, LV_OBJ_FLAG_HIDDEN);
+    for (AccLayer* l : {&acc_head_, &acc_face_}) lv_obj_invalidate(l->obj);  // theme colours
+}
+
+void EyeRenderer::BuildAccessories() {
+    if (root_ == nullptr) return;
+    acc_head_.count = acc_face_.count = 0;
+    if (acc_ != nullptr && theme_.accessories != 0) {
+        FaceAnchors f;
+        f.screen_cx = f.cx = width_ / 2.0f;
+        f.screen_cy = height_ / 2.0f;
+        f.screen_r = std::min(width_, height_) / 2.0f;
+        f.cy = height_ / 2.0f - (MouthShown() ? kFaceLift * theme_.size : 0);
+        f.spacing = EyeSpacingPx(theme_, static_cast<float>(width_));
+        f.eye_w = EyeW();
+        f.eye_h = EyeH();
+        f.size = theme_.size;
+        // Head layer first, then face, each in bit order (later parts draw on top).
+        int n = 0;
+        for (int front = 0; front < 2; ++front) {
+            AccLayer& l = front ? acc_face_ : acc_head_;
+            l.first = n;
+            for (int b = 0; b < kAccessoryCount; ++b) {
+                Accessory a = static_cast<Accessory>(1u << b);
+                if (!theme_.Has(a) || AccessoryOnFace(a) != (front == 1)) continue;
+                MakeAccessory(a, f, &acc_->scratch);
+                for (int i = 0; i < acc_->scratch.count; ++i) acc_->parts[n++] = acc_->scratch.parts[i];
+            }
+            l.count = n - l.first;
+        }
+    }
+    for (AccLayer* l : {&acc_head_, &acc_face_}) {
+        if (l->count == 0) {
+            lv_obj_add_flag(l->obj, LV_OBJ_FLAG_HIDDEN);
+            continue;
+        }
+        float x1, y1, x2, y2;
+        AccessoryBounds(&acc_->parts[l->first], l->count, &x1, &y1, &x2, &y2);
+        l->x = static_cast<int>(std::floor(x1)) - 1;
+        l->y = static_cast<int>(std::floor(y1)) - 1;
+        lv_obj_set_size(l->obj, static_cast<int>(std::ceil(x2)) + 2 - l->x, static_cast<int>(std::ceil(y2)) + 2 - l->y);
+        lv_obj_set_pos(l->obj, l->x, l->y);
+        lv_obj_remove_flag(l->obj, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_invalidate(l->obj);
     }
 }
 
-// Draws the bow's triangles and circles into the object's box, lit from the top left.
-void EyeRenderer::RibbonDrawCb(lv_event_t* e) {
+// The accessories ride with the face (gaze and bounce): dx, dy from its resting place.
+void EyeRenderer::LayoutAccessories(int dx, int dy) {
+    for (AccLayer* l : {&acc_head_, &acc_face_}) {
+        if (l->count == 0) continue;
+        int x = l->x + dx, y = l->y + dy;
+        if (lv_obj_get_x(l->obj) != x || lv_obj_get_y(l->obj) != y) lv_obj_set_pos(l->obj, x, y);
+    }
+}
+
+// Draws one layer's parts (triangles, circles, rounded boxes, rings, lines), with colours
+// from the theme, lit from the top left.
+void EyeRenderer::AccessoryDrawCb(lv_event_t* e) {
     auto* self = static_cast<EyeRenderer*>(lv_event_get_user_data(e));
     lv_obj_t* obj = static_cast<lv_obj_t*>(lv_event_get_target(e));
+    const AccLayer& l = obj == self->acc_face_.obj ? self->acc_face_ : self->acc_head_;
+    if (self->acc_ == nullptr || l.count == 0) return;
     lv_layer_t* layer = lv_event_get_layer(e);
     lv_area_t box;
     lv_obj_get_coords(obj, &box);
-    lv_color_t lit = Hex(self->theme_.accent);
-    auto shade = [&](RibbonShade s) {
-        return s == RibbonShade::Lit ? lit : s == RibbonShade::Mid ? lv_color_darken(lit, 45) : lv_color_darken(lit, 100);
+    // Parts are in resting screen coordinates; the object's top left is (l.x, l.y) there.
+    float ox = static_cast<float>(box.x1 - l.x), oy = static_cast<float>(box.y1 - l.y);
+    lv_color_t accent = Hex(self->theme_.accent), eye = Hex(self->theme_.eye);
+    auto color = [&](AccPaint p) {
+        switch (p) {
+            case AccPaint::AccentLit: return accent;
+            case AccPaint::AccentMid: return lv_color_darken(accent, 45);
+            case AccPaint::AccentShadow: return lv_color_darken(accent, 100);
+            case AccPaint::EyeLit: return eye;
+            case AccPaint::EyeMid: return lv_color_darken(eye, 60);
+            case AccPaint::Light: return Hex(0xF4F4F8);
+        }
+        return accent;
     };
-    for (const RibbonPart& p : self->ribbon_shape_.parts) {
-        if (p.circle) {
-            lv_draw_rect_dsc_t d;
-            lv_draw_rect_dsc_init(&d);
-            d.bg_color = shade(p.shade);
-            d.radius = LV_RADIUS_CIRCLE;
-            lv_area_t a;
-            a.x1 = box.x1 + static_cast<int32_t>(std::lround(p.p[0].x - p.r));
-            a.y1 = box.y1 + static_cast<int32_t>(std::lround(p.p[0].y - p.r));
-            a.x2 = box.x1 + static_cast<int32_t>(std::lround(p.p[0].x + p.r));
-            a.y2 = box.y1 + static_cast<int32_t>(std::lround(p.p[0].y + p.r));
-            lv_draw_rect(layer, &d, &a);
-        } else {
-            lv_draw_triangle_dsc_t d;
-            lv_draw_triangle_dsc_init(&d);
-            d.color = shade(p.shade);
-            d.opa = LV_OPA_COVER;
-            for (int k = 0; k < 3; ++k) {
-                d.p[k].x = box.x1 + static_cast<lv_value_precise_t>(p.p[k].x);
-                d.p[k].y = box.y1 + static_cast<lv_value_precise_t>(p.p[k].y);
+    auto px = [](float v) { return static_cast<int32_t>(std::lround(v)); };
+    for (int i = 0; i < l.count; ++i) {
+        const AccPart& p = self->acc_->parts[l.first + i];
+        switch (p.kind) {
+            case AccKind::Tri: {
+                lv_draw_triangle_dsc_t d;
+                lv_draw_triangle_dsc_init(&d);
+                d.color = color(p.paint);
+                d.opa = p.opa;
+                for (int k = 0; k < 3; ++k) {
+                    d.p[k].x = static_cast<lv_value_precise_t>(p.p[k].x + ox);
+                    d.p[k].y = static_cast<lv_value_precise_t>(p.p[k].y + oy);
+                }
+                lv_draw_triangle(layer, &d);
+                break;
             }
-            lv_draw_triangle(layer, &d);
+            case AccKind::Circle:
+            case AccKind::Rect:
+            case AccKind::Ring: {
+                lv_draw_rect_dsc_t d;
+                lv_draw_rect_dsc_init(&d);
+                lv_area_t a;
+                if (p.kind == AccKind::Circle) {
+                    a = {px(p.p[0].x - p.r + ox), px(p.p[0].y - p.r + oy), px(p.p[0].x + p.r + ox), px(p.p[0].y + p.r + oy)};
+                    d.radius = LV_RADIUS_CIRCLE;
+                } else {
+                    a = {px(p.p[0].x + ox), px(p.p[0].y + oy), px(p.p[1].x + ox), px(p.p[1].y + oy)};
+                    d.radius = px(p.r);
+                }
+                if (p.kind == AccKind::Ring) {
+                    d.bg_opa = LV_OPA_TRANSP;
+                    d.border_color = color(p.paint);
+                    d.border_width = std::max<int32_t>(1, px(p.w));
+                    d.border_opa = p.opa;
+                } else {
+                    d.bg_color = color(p.paint);
+                    d.bg_opa = p.opa;
+                }
+                lv_draw_rect(layer, &d, &a);
+                break;
+            }
+            case AccKind::Line: {
+                lv_draw_line_dsc_t d;
+                lv_draw_line_dsc_init(&d);
+                d.color = color(p.paint);
+                d.opa = p.opa;
+                d.width = std::max<int32_t>(1, px(p.w));
+                d.round_start = d.round_end = 1;
+                d.p1.x = p.p[0].x + ox;
+                d.p1.y = p.p[0].y + oy;
+                d.p2.x = p.p[1].x + ox;
+                d.p2.y = p.p[1].y + oy;
+                lv_draw_line(layer, &d);
+                break;
+            }
         }
     }
-}
-
-// The bow sits on the head above the right eye and moves with the face (gaze and bounce).
-void EyeRenderer::LayoutRibbon(int cx, int cy) {
-    if (!theme_.ribbon) return;
-    int eye_x = cx + static_cast<int>(kEyeSpacing * theme_.size);
-    int eye_top = cy - static_cast<int>(kBaseEyeH * theme_.size / 2);
-    int x = eye_x - kRibbonW / 2 - 4;
-    int y = eye_top - kRibbonH + 22;
-    if (lv_obj_get_x(ribbon_) != x || lv_obj_get_y(ribbon_) != y) lv_obj_set_pos(ribbon_, x, y);
 }
 
 void EyeRenderer::TimerCb(lv_timer_t* t) {
@@ -338,11 +426,12 @@ void EyeRenderer::Tick() {
     ldy += talk.rock - talk.lift;
     rdy += -talk.rock - talk.lift;
 
-    int lift = mouth_enabled_ ? static_cast<int>(kFaceLift * theme_.size) : 0;
+    int lift = MouthShown() ? static_cast<int>(kFaceLift * theme_.size) : 0;
     int cx = width_ / 2 + static_cast<int>(gaze_x_ * kGazePxX);
     int cy = height_ / 2 - lift + static_cast<int>(gaze_y_ * kGazePxY);
-    int spacing = static_cast<int>(kEyeSpacing * theme_.size);
-    LayoutRibbon(cx, cy + static_cast<int>(rdy));  // the bow rides on the right eye's bounce
+    int spacing = Spacing();
+    // Accessories ride on the face: the gaze, and the eyes' bounce (their mean).
+    LayoutAccessories(cx - width_ / 2, cy - (height_ / 2 - lift) + static_cast<int>((ldy + rdy) / 2));
     // Perspective: the eye on the side we look towards grows a little.
     EyeShape l = cur_left_, r = cur_right_;
     l.w *= 1.0f - 0.07f * gaze_x_;
@@ -363,14 +452,14 @@ void EyeRenderer::Tick() {
         } else {
             lv_obj_remove_flag(o.eye, LV_OBJ_FLAG_HIDDEN);
             lv_obj_add_flag(o.glyph, LV_OBJ_FLAG_HIDDEN);
-            LayoutEye(o, shape, side == 1, ex, ey, extra_h, face.glint);
+            LayoutEye(o, shape, side == 1, ex, ey, extra_h, face.glint && theme_.glint);
         }
-        int w = static_cast<int>(kBaseEyeW * theme_.size * shape.w);
-        int h = static_cast<int>(kBaseEyeH * theme_.size * shape.h);
-        LayoutExtras(o, face, side == 1, ex, ey + static_cast<int>(shape.dy * kBaseEyeH * theme_.size), w, h);
+        int w = static_cast<int>(EyeW() * shape.w);
+        int h = static_cast<int>(EyeH() * shape.h);
+        LayoutExtras(o, face, side == 1, ex, ey + static_cast<int>(shape.dy * EyeH()), w, h);
     }
 
-    if (mouth_enabled_) {
+    if (MouthShown()) {
         // The mouth follows the gaze a little less than the eyes do (parallax).
         // (The eyes' talk motion stays theirs: the mouth keeps its place.)
         int mx = width_ / 2 + static_cast<int>(gaze_x_ * kGazePxX * 0.6f) + (int)mouth_dx;
@@ -382,6 +471,8 @@ void EyeRenderer::Tick() {
             mouth.open = std::max(mouth.open, 0.9f * talk_level_);
             mouth.wave = 0.0f;
             mouth.cat = false;
+        } else if (theme_.mouth == MouthStyle::Cat && mouth.open <= 0.08f) {
+            mouth.cat = true;  // the theme's resting mouth is a cat's "w"
         }
         LayoutMouth(mouth, mx, my);
     }
@@ -391,10 +482,9 @@ void EyeRenderer::Tick() {
 
 void EyeRenderer::LayoutEye(EyeObjs& o, const EyeShape& s, bool mirror, int cx, int cy,
                             float extra_h, bool glint) {
-    float sz = theme_.size;
-    int w = std::max(8, static_cast<int>(kBaseEyeW * sz * s.w));
-    int h = std::max(6, static_cast<int>(kBaseEyeH * sz * s.h * extra_h));
-    int y_off = static_cast<int>(s.dy * kBaseEyeH * sz);
+    int w = std::max(8, static_cast<int>(EyeW() * s.w));
+    int h = std::max(6, static_cast<int>(EyeH() * s.h * extra_h));
+    int y_off = static_cast<int>(s.dy * EyeH());
     lv_obj_set_size(o.eye, w, h);
     lv_obj_set_pos(o.eye, cx - w / 2, cy + y_off - h / 2);
     float rf = std::clamp(s.radius * theme_.roundness, 0.0f, 0.5f);
@@ -429,7 +519,7 @@ void EyeRenderer::LayoutEye(EyeObjs& o, const EyeShape& s, bool mirror, int cx, 
     // Shading: the lit face and a half-shadow band are anchored top-left with the eye's own
     // corner radius, so a soft crescent of shadow shows along the bottom and right edges and is
     // widest in the bottom-right corner.
-    if (h > 24) {
+    if (h > 24 && theme_.shading) {
         int sx = std::max(3, w * 11 / 100), sy = std::max(3, h * 10 / 100);
         int mw = w - sx / 2, mh = h - sy / 2, lw = w - sx, lh = h - sy;
         lv_obj_remove_flag(o.mid, LV_OBJ_FLAG_HIDDEN);
@@ -442,6 +532,7 @@ void EyeRenderer::LayoutEye(EyeObjs& o, const EyeShape& s, bool mirror, int cx, 
         lv_obj_set_style_radius(o.lit, static_cast<int>(std::min(lw, lh) * rf), 0);
     } else {
         // Nearly closed (blink): one flat colour reads better than a sliver of shadow.
+        // Themes without shading are always flat.
         lv_obj_add_flag(o.mid, LV_OBJ_FLAG_HIDDEN);
         lv_obj_set_size(o.lit, w, h);
         lv_obj_set_pos(o.lit, 0, 0);
@@ -579,7 +670,7 @@ void EyeRenderer::LayoutExtras(EyeObjs& o, const Face& face, bool mirror, int cx
 
 void EyeRenderer::LayoutMouth(const MouthShape& m, int cx, int cy) {
     float sz = theme_.size;
-    float a = kMouthHalfW * sz * m.w;
+    float a = kMouthHalfW * sz * theme_.mouth_width * m.w;
     if (m.open > 0.08f) {
         // Open: a filled shape. Smiling -> clip an ellipse to its lower half ("D" grin).
         lv_obj_add_flag(mouth_line_, LV_OBJ_FLAG_HIDDEN);
@@ -614,7 +705,7 @@ void EyeRenderer::LayoutMouth(const MouthShape& m, int cx, int cy) {
         mouth_pts_[i].x = cx + a * u;
         mouth_pts_[i].y = cy + y;
     }
-    SetPolyline(mouth_line_, mouth_pts_, kMouthPts, std::max(5, static_cast<int>(10 * sz)));
+    SetPolyline(mouth_line_, mouth_pts_, kMouthPts, std::max(3, static_cast<int>(theme_.mouth_thickness * sz)));
 }
 
 void EyeRenderer::UpdateZzz(float t) {

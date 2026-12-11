@@ -79,6 +79,9 @@ public:
     PetSettings settings() const;  // thread-safe copy
     void CycleTheme();
     bool SetThemeByName(const std::string& name, bool persist);
+    // Shows a theme code (theme_code.h) on the face until the next theme change; nothing
+    // is saved. False for a malformed code.
+    bool PreviewThemeCode(const std::string& code);
     void SetBrightness(int value, bool persist);
     void SetVolume(int value, bool persist);
     void SetSound(bool on);
