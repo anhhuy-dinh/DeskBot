@@ -4,7 +4,12 @@
 //   event <name>       -> inject a sense event (tap, pet, shake, pickup, ...)
 //   theme <name>       -> switch theme
 //   theme try <code>   -> show a theme code until the next theme change (not saved);
-//                         replies THEME ok / THEME error
+//                         replies THEME ok / THEME error bad-code
+//   theme add <code>   -> save a custom theme (up to 8) and wear it: THEME ok <name> |
+//                         THEME error bad-code|full|reserved-name
+//   theme list         -> THEME item <builtin|custom|sd> <code> per theme, then THEME end
+//   theme remove <name> -> THEME removed <name> | THEME error not-found
+//   theme code         -> THEME code <code of the theme being worn>
 //   screen <name>      -> open a UI screen (eyes, menu, dice, coin, ttt, clock)
 //   status             -> print mood/sensor status JSON
 //   wifi <ssid> <pass> | wifi "<ssid>" <pass with spaces> -> save a network, reboot
@@ -39,6 +44,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <algorithm>
 #include <string>
 
 #include "pet_controller.h"
@@ -329,6 +335,33 @@ void HandleMuse(const std::string& a) {
 }
 #endif
 
+void HandleTheme(const std::string& a) {
+    auto& pc = PetController::GetInstance();
+    auto rest = [&](size_t n) { return a.substr(std::min(n, a.size())); };
+    if (a.rfind("try ", 0) == 0) {
+        printf(pc.PreviewThemeCode(rest(4)) ? "THEME ok\n" : "THEME error bad-code\n");
+    } else if (a.rfind("add ", 0) == 0) {
+        std::string name;
+        switch (pc.AddCustomTheme(rest(4), &name)) {
+            case PetController::ThemeAddResult::Ok: printf("THEME ok %s\n", name.c_str()); break;
+            case PetController::ThemeAddResult::BadCode: printf("THEME error bad-code\n"); break;
+            case PetController::ThemeAddResult::Full: printf("THEME error full\n"); break;
+            case PetController::ThemeAddResult::ReservedName: printf("THEME error reserved-name\n"); break;
+        }
+    } else if (a == "list") {
+        for (const auto& [kind, code] : pc.ThemeCodes()) printf("THEME item %s %s\n", kind.c_str(), code.c_str());
+        printf("THEME end\n");
+    } else if (a.rfind("remove ", 0) == 0) {
+        std::string name = rest(7);
+        if (pc.RemoveCustomTheme(name)) printf("THEME removed %s\n", name.c_str());
+        else printf("THEME error not-found\n");
+    } else if (a == "code") {
+        printf("THEME code %s\n", pc.WornThemeCode().c_str());
+    } else {
+        pc.SetThemeByName(a, true);
+    }
+}
+
 void Handle(char* line) {
     char* arg = strchr(line, ' ');
     if (arg) *arg++ = '\0';
@@ -341,11 +374,7 @@ void Handle(char* line) {
     } else if (strcmp(line, "event") == 0) {
         pc.DebugEvent(a);
     } else if (strcmp(line, "theme") == 0) {
-        if (a.rfind("try ", 0) == 0) {
-            printf(pc.PreviewThemeCode(a.substr(4)) ? "THEME ok\n" : "THEME error bad code\n");
-        } else {
-            pc.SetThemeByName(a, true);
-        }
+        HandleTheme(a);
     } else if (strcmp(line, "screen") == 0) {
         pc.DebugScreen(a);
     } else if (strcmp(line, "imu") == 0) {
@@ -362,6 +391,7 @@ void Handle(char* line) {
         stat("internal", MALLOC_CAP_INTERNAL);
         stat("psram", MALLOC_CAP_SPIRAM);
         stat("dma", MALLOC_CAP_DMA);
+        printf("MEM stack    console min_free=%u\n", (unsigned)uxTaskGetStackHighWaterMark(nullptr));
         uint64_t total = 0, free_bytes = 0;
         if (pc.SdUsage(total, free_bytes)) {
             printf("MEM sdcard   total=%llu MB free=%llu MB used=%llu MB\n", total >> 20, free_bytes >> 20,

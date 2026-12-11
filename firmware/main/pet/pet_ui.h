@@ -38,6 +38,8 @@ public:
     // Shake while the dice or coin is open rolls/flips it.
     bool HandleShake();
     void RefreshMenu();
+    // The theme list changed: the theme gallery is rebuilt (now, if it is showing).
+    void ThemesChanged();
     // Text on the ringing screen ("Wake up!" for the alarm, "Time's up!" for the timer).
     void SetRingMessage(const char* text);
     // Muse pairing prompt over every screen (lv_layer_top). Only a tap on the disc, its

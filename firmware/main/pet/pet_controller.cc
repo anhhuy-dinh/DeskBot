@@ -44,6 +44,18 @@ namespace pet {
 namespace {
 
 constexpr const char* kSettingsNs = "pet";
+
+std::string CustomKey(int slot) { return "cth" + std::to_string(slot); }
+
+// Names a custom or SD theme must not take: the built-ins', and the console words after
+// "theme" (alone or followed by a space, as "theme try me" would mean "preview me").
+bool ReservedThemeName(const std::string& name) {
+    if (BuiltinThemeIndex(name) >= 0) return true;
+    for (std::string w : {"add", "list", "remove", "code", "try"}) {
+        if (name == w || name.rfind(w + " ", 0) == 0) return true;
+    }
+    return false;
+}
 constexpr const char* kSdMount = "/sdcard";
 constexpr uint32_t kTickMs = 20;           // IMU / main loop period
 constexpr uint32_t kUiTimeoutMs = 90000;   // apps fall back to the face when untouched
@@ -88,9 +100,10 @@ void PetController::Start(const PetHal& hal) {
     hal_ = hal;
     queue_ = xQueueCreate(16, sizeof(Msg));
 
-    for (int i = 0; i < BuiltinThemeCount(); ++i) themes_.push_back(BuiltinTheme(i));
     LoadSettings();
+    LoadCustomThemes();
     MountSdAndLoadThemes();
+    RebuildThemes();
 
     rtc_ = std::make_unique<Pcf85063>(hal_.i2c_bus);
     {
@@ -111,12 +124,7 @@ void PetController::Start(const PetHal& hal) {
     {
         DisplayLockGuard lock(hal_.display);
         ui_.Create(hal_.display->screen(), hal_.display->width(), hal_.display->height(), this);
-        int idx = 0;
-        for (size_t i = 0; i < themes_.size(); ++i) {
-            if (themes_[i].name == settings_.theme) idx = static_cast<int>(i);
-        }
-        theme_index_ = idx;
-        ApplyTheme(themes_[idx]);
+        ApplyTheme(themes_[theme_index_]);  // RebuildThemes found the saved theme
         InstallTouchHandler();
         hal_.display->eyes().SetMouthEnabled(settings_.mouth);
         hal_.display->eyes().React(Expression::Joy, 1500);  // hello!
@@ -220,13 +228,13 @@ void PetController::MountSdAndLoadThemes() {
         EyeTheme t;
         cJSON* code = cJSON_GetObjectItem(root, "code");
         if (cJSON_IsString(code)) {
-            bool parsed = ParseThemeCode(code->valuestring, &t);
+            bool parsed = ParseThemeCode(code->valuestring, &t) && !ReservedThemeName(t.name);
             cJSON_Delete(root);
             if (!parsed) {
                 ESP_LOGW(TAG, "Bad theme code in %s", path);
                 continue;
             }
-            themes_.push_back(t);
+            sd_themes_.push_back(t);
             ESP_LOGI(TAG, "Loaded SD theme '%s'", t.name.c_str());
             continue;
         }
@@ -240,6 +248,12 @@ void PetController::MountSdAndLoadThemes() {
         };
         t.name = str("name");
         if (t.name.empty()) t.name = std::string(ent->d_name, dot - ent->d_name);
+        if (!ValidThemeName(t.name) || ReservedThemeName(t.name)) {
+            // Names travel in theme codes and console replies: same rules as a code's.
+            ESP_LOGW(TAG, "Theme %s: name must be 1-16 of A-Z a-z 0-9 space _ - and not taken", path);
+            cJSON_Delete(root);
+            continue;
+        }
         bool ok = ParseHexColor(str("eye"), t.eye);
         ParseHexColor(str("accent"), t.accent);
         ParseHexColor(str("background"), t.bg);
@@ -272,7 +286,7 @@ void PetController::MountSdAndLoadThemes() {
             ESP_LOGW(TAG, "Theme %s needs an \"eye\" colour", path);
             continue;
         }
-        themes_.push_back(t);
+        sd_themes_.push_back(t);
         ESP_LOGI(TAG, "Loaded SD theme '%s'", t.name.c_str());
     }
     closedir(dir);
@@ -280,8 +294,126 @@ void PetController::MountSdAndLoadThemes() {
 
 std::vector<std::string> PetController::ThemeNames() const {
     std::vector<std::string> names;
+    if (!hal_.display) return names;
+    DisplayLockGuard lock(hal_.display);
     for (const auto& t : themes_) names.push_back(t.name);
     return names;
+}
+
+void PetController::LoadCustomThemes() {
+    Settings s(kSettingsNs);
+    for (int i = 0; i < kMaxCustomThemes; ++i) {
+        std::string code = s.GetString(CustomKey(i));
+        EyeTheme t;
+        // A code this firmware cannot read keeps its slot (a newer firmware may), unused.
+        if (!code.empty() && !ParseThemeCode(code, &t)) ESP_LOGW(TAG, "Custom theme %d unreadable", i);
+        custom_codes_[i] = code;
+    }
+}
+
+void PetController::RebuildThemes() {
+    std::string worn;
+    {
+        std::lock_guard<std::mutex> g(state_mutex_);
+        worn = settings_.theme;
+    }
+    themes_.clear();
+    for (int i = 0; i < BuiltinThemeCount(); ++i) themes_.push_back(BuiltinTheme(i));
+    for (const std::string& code : custom_codes_) {
+        EyeTheme t;
+        if (!code.empty() && ParseThemeCode(code, &t)) themes_.push_back(t);
+    }
+    for (const EyeTheme& t : sd_themes_) themes_.push_back(t);
+    int idx = 0;
+    for (size_t i = 0; i < themes_.size(); ++i) {
+        if (themes_[i].name == worn) {
+            idx = static_cast<int>(i);
+            break;
+        }
+    }
+    std::lock_guard<std::mutex> g(state_mutex_);
+    theme_index_ = idx;
+}
+
+PetController::ThemeAddResult PetController::AddCustomTheme(const std::string& code, std::string* name) {
+    EyeTheme t;
+    if (!ParseThemeCode(code, &t)) return ThemeAddResult::BadCode;
+    if (ReservedThemeName(t.name)) return ThemeAddResult::ReservedName;
+    if (!hal_.display) return ThemeAddResult::Full;
+    std::string canonical = FormatThemeCode(t);
+    int slot = -1;
+    {
+        DisplayLockGuard lock(hal_.display);
+        for (int i = 0; i < kMaxCustomThemes && slot < 0; ++i) {
+            EyeTheme old;
+            if (!custom_codes_[i].empty() && ParseThemeCode(custom_codes_[i], &old) && old.name == t.name) slot = i;
+        }
+        for (int i = 0; i < kMaxCustomThemes && slot < 0; ++i) {
+            if (custom_codes_[i].empty()) slot = i;
+        }
+        if (slot < 0) return ThemeAddResult::Full;
+        custom_codes_[slot] = canonical;
+        RebuildThemes();
+    }
+    // Saved outside the display lock (a flash write can take a while). Wearing the new
+    // theme rebuilds every page, the gallery included.
+    Settings(kSettingsNs, true).SetString(CustomKey(slot), canonical);
+    if (name) *name = t.name;
+    SetThemeByName(t.name, true);
+    return ThemeAddResult::Ok;
+}
+
+bool PetController::RemoveCustomTheme(const std::string& name) {
+    if (!hal_.display) return false;
+    bool worn = false;
+    int slot = -1;
+    {
+        DisplayLockGuard lock(hal_.display);
+        for (int i = 0; i < kMaxCustomThemes && slot < 0; ++i) {
+            EyeTheme t;
+            if (!custom_codes_[i].empty() && ParseThemeCode(custom_codes_[i], &t) && t.name == name) slot = i;
+        }
+        if (slot < 0) return false;
+        custom_codes_[slot].clear();
+        {
+            std::lock_guard<std::mutex> g(state_mutex_);
+            worn = settings_.theme == name;
+        }
+        RebuildThemes();
+        if (!worn) ui_.ThemesChanged();  // else wearing another theme rebuilds the pages
+    }
+    Settings(kSettingsNs, true).EraseKey(CustomKey(slot));
+    // An SD theme of the same name, if any, now takes its place; else the first theme.
+    if (worn && !SetThemeByName(name, true)) SetThemeByName(BuiltinTheme(0).name, true);
+    return true;
+}
+
+std::vector<std::pair<std::string, std::string>> PetController::ThemeCodes() const {
+    std::vector<std::pair<std::string, std::string>> out;
+    if (!hal_.display) return out;
+    DisplayLockGuard lock(hal_.display);
+    size_t custom = 0;
+    for (const std::string& c : custom_codes_) {
+        EyeTheme t;
+        if (!c.empty() && ParseThemeCode(c, &t)) ++custom;
+    }
+    for (size_t i = 0; i < themes_.size(); ++i) {
+        size_t b = static_cast<size_t>(BuiltinThemeCount());
+        const char* kind = i < b ? "builtin" : i < b + custom ? "custom" : "sd";
+        out.push_back({kind, FormatThemeCode(themes_[i])});
+    }
+    return out;
+}
+
+std::string PetController::WornThemeCode() const {
+    if (!hal_.display) return std::string();
+    DisplayLockGuard lock(hal_.display);
+    int idx;
+    {
+        std::lock_guard<std::mutex> g(state_mutex_);
+        idx = theme_index_;
+    }
+    return idx >= 0 && idx < static_cast<int>(themes_.size()) ? FormatThemeCode(themes_[idx]) : std::string();
 }
 
 void PetController::ApplyTheme(const EyeTheme& t) {
@@ -291,27 +423,35 @@ void PetController::ApplyTheme(const EyeTheme& t) {
 }
 
 void PetController::CycleTheme() {
-    if (themes_.empty()) return;
-    SetThemeByName(themes_[(theme_index_ + 1) % themes_.size()].name, true);
+    std::string next;
+    {
+        DisplayLockGuard lock(hal_.display);
+        if (themes_.empty()) return;
+        next = themes_[(theme_index_ + 1) % themes_.size()].name;
+    }
+    SetThemeByName(next, true);
 }
 
 bool PetController::SetThemeByName(const std::string& name, bool persist) {
-    for (size_t i = 0; i < themes_.size(); ++i) {
-        if (themes_[i].name != name) continue;
-        {
-            std::lock_guard<std::mutex> g(state_mutex_);
-            theme_index_ = static_cast<int>(i);
-            settings_.theme = name;
-        }
-        if (persist) Settings(kSettingsNs, true).SetString("theme", name);
-        if (hal_.display) {
-            DisplayLockGuard lock(hal_.display);
+    if (!hal_.display) return false;
+    bool found = false;
+    {
+        DisplayLockGuard lock(hal_.display);  // themes_ may change in another task otherwise
+        for (size_t i = 0; i < themes_.size() && !found; ++i) {
+            if (themes_[i].name != name) continue;
+            {
+                std::lock_guard<std::mutex> g(state_mutex_);
+                theme_index_ = static_cast<int>(i);
+                settings_.theme = name;
+            }
             ApplyTheme(themes_[i]);
             ui_.RefreshMenu();
+            found = true;
         }
-        return true;
     }
-    return false;
+    // Saved outside the display lock: a flash write must not stall drawing.
+    if (found && persist) Settings(kSettingsNs, true).SetString("theme", name);
+    return found;
 }
 
 bool PetController::PreviewThemeCode(const std::string& code) {

@@ -51,7 +51,7 @@ Web Serial works in desktop Chrome, Edge and Opera only (not Safari, Firefox or 
 | 🔊 **Funny sounds** | Boings, giggles and slide whistles, all synthesized on the bot (no audio files) |
 | ⏰ **Clock tools** | Clock, daily alarm, timer, stopwatch and pomodoro |
 | 🎲 **Mini games** | Dice, coin flip and tic-tac-toe (it never loses) |
-| 🎨 **Themes** | 7 built-in themes, plus your own from the microSD card |
+| 🎨 **Themes** | 7 built-in themes, plus your own faces with accessories (over USB or from the microSD card) |
 | 📱 **Phone page** | Settings and a live screen preview at `http://deskbot.local` |
 | 🔌 **Offline first** | The pet needs no Wi-Fi; Muse and the phone page do |
 
@@ -235,20 +235,42 @@ The safety check fails if anything under `site/` contains a `.env` value, an SDK
 
 ## 🎨 Custom themes
 
-Put JSON files in `/themes/` on a FAT32 microSD card:
+Design your own face: colours, eye shape, mouth, and accessories (bow, party hat, glasses, antenna, cat ears, crown, cheeks, freckles). A face is one line of text, a **theme code**:
 
-```json
-{ "name": "ocean", "eye": "#2EC4FF", "accent": "#FF70A6", "size": 1.1, "roundness": 0.8 }
+```text
+v1;n=owl;e=FFD166;a=EF476F;w=110;h=110;sp=104;m=cat;mt=8;x=glasses+cheeks
 ```
 
 | Key | Meaning |
 |---|---|
-| `eye` | Eye colour (required) |
-| `accent` | Colour for love, blush and stars |
-| `size` | Eye size, `0.6` to `1.3` |
-| `roundness` | Corner roundness, `0.1` (boxy) to `1.5` |
+| `n` | Name: 1 to 16 letters, digits, spaces, `_` or `-` (required) |
+| `e` `a` `b` | Eye, accent and background colour, `RRGGBB` |
+| `s` | Eye size, `60` to `130` (%) |
+| `w` `h` | Eye width and height, `70` to `130` (%) |
+| `r` | Corner roundness, `10` (boxy) to `150` (%) |
+| `sp` | Space between the eyes, `70` to `130` |
+| `g` `sh` | Glint and shading, `1` on or `0` off |
+| `m` `mt` `mw` | Mouth `line`, `cat` or `none`; its thickness `5` to `16`; width `60` to `140` (%) |
+| `x` | Accessories joined by `+`: `bow` `hat` `glasses` `antenna` `cat_ears` `crown` `cheeks` `freckles` |
 
-Examples are in [`sd-card/themes/`](sd-card/themes/).
+Keys left out keep the default look. **Save it on DeskBot** over USB (up to 8 faces; they show up in the theme gallery):
+
+```sh
+python scripts/pet_cli.py cmd "theme add v1;n=owl;e=FFD166;x=glasses"
+python scripts/pet_cli.py cmd "theme list"          # every theme, with its code
+python scripts/pet_cli.py cmd "theme remove owl"
+```
+
+`theme try <code>` shows a face without saving it; `theme code` prints the code of the face being worn.
+
+**Or on a microSD card** (FAT32), as JSON files in `/themes/`: either `{"code": "v1;n=owl;…"}` or keys:
+
+```json
+{ "name": "ocean", "eye": "#2EC4FF", "accent": "#FF70A6", "size": 1.1, "roundness": 0.8,
+  "mouth": "cat", "accessories": ["bow", "glasses"] }
+```
+
+The JSON keys are `eye` (required), `accent`, `background`, `size` (`0.6`–`1.3`), `roundness` (`0.1`–`1.5`), `eye_w`, `eye_h` (`0.7`–`1.3`), `spacing` (`70`–`130`), `glint`, `shading`, `mouth`, `mouth_thickness`, `mouth_width` (`0.6`–`1.4`) and `accessories`. Examples are in [`sd-card/themes/`](sd-card/themes/).
 
 ---
 
@@ -267,6 +289,7 @@ Examples are in [`sd-card/themes/`](sd-card/themes/).
 | `cmd "clock timer 45"` | Start a 45 s timer (`pomo 0`, `pause`, `stop`) |
 | `cmd "alarm 07:30"` | Set the alarm (`alarm off`) |
 | `cmd "wifi <ssid> <pass>"` | Save a Wi-Fi network and reboot (`scan` lists networks). Password with spaces: `wifi "My Home" pass word` |
+| `cmd "theme add <code>"` | Save a custom face and wear it (`theme list`, `theme remove <name>`, `theme try <code>`, `theme code`) |
 | `cmd "mem"` | RAM, PSRAM and SD card usage |
 | `cmd "muse status"` | Token (length and short hash only), pairing, chat and link state |
 | `cmd "muse token <mgst_…>"` | Store the SDK token (`muse forget-token` erases it) |

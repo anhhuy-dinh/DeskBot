@@ -482,7 +482,7 @@ static void TestThemeCode() {
     t.name = "keep";
     // Rejected: no version / another version first, no name, bad names, colours, numbers.
     for (const char* bad : {"", "n=a;v1", "v2;n=a", "v1", "v1;n=", "v1;n=a=b", "v1;n=12345678901234567",
-                            "v1;n=a/b", "v1;n=a;e=12345", "v1;n=a;e=GGGGGG", "v1;n=a;e=#123456", "v1;n=a;s=1.5",
+                            "v1;n=a/b", "v1;n=   ", "v1;n= a", "v1;n=a ", "v1;n=a;e=12345", "v1;n=a;e=GGGGGG", "v1;n=a;e=#123456", "v1;n=a;s=1.5",
                             "v1;n=a;s=", "v1;n=a;g=2", "v1;n=a;sh=yes"}) {
         EyeTheme u = t;
         CHECK(!ParseThemeCode(bad, &u));

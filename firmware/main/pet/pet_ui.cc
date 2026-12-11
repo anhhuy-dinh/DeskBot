@@ -158,7 +158,7 @@ void DrawThemeIcon(lv_obj_t* icon, const EyeTheme& t, int d) {
     auto k = [d](float v) { return static_cast<int>(v * d / 100.0f); };
     int ew = k(22 * t.size * t.eye_w), eh = k(32 * t.size * t.eye_h);
     int radius = std::min(ew / 2, k(9 * t.roundness));
-    int ex = k(18 * t.spacing / 98.0f * t.size);
+    int ex = k(EyeSpacingPx(t, 466.0f) * 18.0f / 98.0f);  // as on the face, scaled down
     bool mouth = t.mouth != MouthStyle::None;
     int ey = mouth ? -k(9) : -k(6);
     for (int side : {-1, 1}) {
@@ -515,6 +515,15 @@ void PetUi::BuildThemes() {
         return icon;
     });
     AddBackButton(themes_, Screen::Eyes);
+}
+
+void PetUi::ThemesChanged() {
+    theme_icons_.clear();
+    if (themes_) {
+        lv_obj_delete_async(themes_);  // we may be inside one of its events
+        themes_ = nullptr;
+    }
+    if (current_ == Screen::Themes) Show(Screen::Themes);
 }
 
 void PetUi::MarkCurrentTheme() {

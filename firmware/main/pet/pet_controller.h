@@ -109,8 +109,24 @@ public:
     void RingNow() { ring_request_ = true; }
     void RequestWifiConfig();
     std::vector<std::string> ThemeNames() const;
-    // Built-in and SD-card themes, loaded once at start-up (read-only afterwards).
+    // Built-in, custom (saved theme codes) and SD-card themes, in that order. Changed only
+    // with the display lock held (custom themes come and go): read it in LVGL context or
+    // with the display locked.
     const std::vector<EyeTheme>& themes() const { return themes_; }
+
+    // Custom themes: up to kMaxCustomThemes theme codes saved in NVS (cth0..). Adding one
+    // with the name of a saved one replaces it; adding wears it. Any task.
+    static constexpr int kMaxCustomThemes = 8;
+    enum class ThemeAddResult { Ok, BadCode, Full, ReservedName };
+    ThemeAddResult AddCustomTheme(const std::string& code, std::string* name);
+    // False when no custom theme has that name. Wearing it: back to the first theme.
+    // (Slots holding a code this firmware cannot read are kept and count towards the
+    // limit; a newer firmware reads them.)
+    bool RemoveCustomTheme(const std::string& name);
+    // "builtin", "custom" or "sd" and the theme code of each theme, in gallery order.
+    std::vector<std::pair<std::string, std::string>> ThemeCodes() const;
+    // The theme code of the theme being worn.
+    std::string WornThemeCode() const;
 
     // ---- used by the UI (LVGL context) ----
     void OnScreenChanged(Screen s);
@@ -165,6 +181,10 @@ private:
     void EverySecond(uint32_t now);
     void LoadSettings();
     void MountSdAndLoadThemes();
+    void LoadCustomThemes();
+    // themes_ = built-ins + custom + SD; keeps theme_index_ on the worn theme's name.
+    // Display lock held (or before the UI exists).
+    void RebuildThemes();
     void ApplyTheme(const EyeTheme& t);
     void InstallTouchHandler();
     static void TouchEventCb(lv_event_t* e);
@@ -222,6 +242,8 @@ private:
     mutable std::mutex state_mutex_;
     PetSettings settings_;
     std::vector<EyeTheme> themes_;
+    std::vector<EyeTheme> sd_themes_;
+    std::string custom_codes_[kMaxCustomThemes];  // "" = free slot
     int theme_index_ = 0;
 
     Mood mood_;

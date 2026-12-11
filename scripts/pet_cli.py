@@ -62,8 +62,13 @@ def status():
 def cmd(text):
     s = open_port()
     s.write(text.encode() + b"\n")
-    time.sleep(0.3)
-    print(s.read(s.in_waiting or 1).decode(errors="replace"), end="")
+    # Read until the reply stops (quiet for 0.5 s), at most 5 s.
+    out, last, end = b"", time.time(), time.time() + 5
+    while time.time() < end and time.time() - last < 0.5:
+        chunk = s.read(s.in_waiting or 1)
+        if chunk:
+            out, last = out + chunk, time.time()
+    print(out.decode(errors="replace"), end="")
 
 
 def log(seconds):

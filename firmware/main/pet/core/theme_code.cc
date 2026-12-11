@@ -34,7 +34,7 @@ int ToHundredths(float f) { return static_cast<int>(std::lround(f * 100.0f)); }
 }  // namespace
 
 bool ValidThemeName(std::string_view name) {
-    if (name.empty() || name.size() > 16) return false;
+    if (name.empty() || name.size() > 16 || name.front() == ' ' || name.back() == ' ') return false;
     for (char c : name) {
         bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
                   c == ' ' || c == '_' || c == '-';
