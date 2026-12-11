@@ -1146,15 +1146,10 @@
     if (dbl) { startTalk(); return; }
     stimulus("tap");
   }
-  // Holding still: heart eyes at 0.7 s, then a ring fills and settings open at 5 s.
+  // Holding still for 0.7 s: heart eyes.
   function updateHold(t) {
-    if (!g.down || !g.onFace || st.screen !== "eyes") return 0;
-    const still = g.maxDisp <= 30;  // a stroke that comes back is not a hold
-    if (!still) return 0;
-    const ms = t - g.t0;
-    if (ms >= 700 && !g.long) { g.long = true; stimulus("longpress"); }
-    if (ms >= 5000) { g.down = false; g.long = true; sfx("pop"); show("settings"); set.scroll = set.target = 0; return 0; }
-    return ms > 700 ? (ms - 700) / 4300 : 0;
+    if (!g.down || !g.onFace || st.screen !== "eyes" || g.long) return;
+    if (g.maxDisp <= 30 && t - g.t0 >= 700) { g.long = true; stimulus("longpress"); }  // a stroke that comes back is not a hold
   }
 
   // Keyboard: arrows swipe, Enter taps, T talks, Escape goes back to the face.
@@ -1199,7 +1194,7 @@
     updateMood(t);
     updateTalk(t, dt);
     tickClocks(t);
-    const holdRing = updateHold(t);
+    updateHold(t);
     switch (st.screen) {
       case "eyes": drawFace(dt); break;
       case "apps": drawApps(); break;
@@ -1218,10 +1213,6 @@
       case "settime": drawSetTime(); break;
     }
     if (st.screen !== "eyes") eyes.time += dt;
-    if (holdRing > 0) {
-      ctx.beginPath(); ctx.arc(C, C, 222, -Math.PI / 2, -Math.PI / 2 + holdRing * Math.PI * 2);
-      ctx.strokeStyle = css(theme().eye); ctx.lineWidth = 10; ctx.lineCap = "round"; ctx.stroke();
-    }
     if (talk.state === "listening" || talk.state === "thinking") {
       const label = talk.state === "listening" ? "Listening…" : "…";
       ctx.font = `600 22px ${FONT}`;

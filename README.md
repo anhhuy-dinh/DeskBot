@@ -83,7 +83,7 @@ Web Serial works in desktop Chrome, Edge and Opera only (not Safari, Firefox or 
 | 👉 **Tap** | A random reaction: giggle, wink, boing… |
 | 👆👆 **Double-tap the eyes** | 🗣️ Talk to Muse (tap to send early, or to stop the voice) |
 | 🤚 **Stroke back and forth** | Petting: happy, shy, heart eyes |
-| ✋ **Hold 5 s** | ⚙️ Opens the settings (a ring fills while you hold) |
+| ✋ **Press and hold** | 😍 Heart eyes |
 | ⬅️ **Swipe left** | 📱 All apps, as round icons: tap one to open it |
 | ➡️ **Swipe right** | 🎨 All themes, as little faces: tap one to wear it |
 | ⬆️ **Swipe up** | 🕒 The clock (swipe down to go back) |
@@ -131,7 +131,7 @@ Web Serial works in desktop Chrome, Edge and Opera only (not Safari, Firefox or 
 
 <img align="right" src="assets/screenshots/app-settings.jpg" width="150">
 
-Hold the face for **5 s**, or tap ⚙️ in the apps, to open:
+Tap ⚙️ in the apps (swipe left) to open:
 
 - 🔆 Brightness · 🔊 Volume · 🔈 Sound
 - 🔄 Rotate (0 / 90 / 180 / 270°)

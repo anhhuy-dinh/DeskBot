@@ -18,7 +18,6 @@ constexpr int kStepNoise = 6;  // px; ignore jitter when counting reversals
 void TouchGestureTracker::Press(int x, int y, uint32_t now) {
     pressed_ = true;
     long_fired_ = false;
-    hold_fired_ = false;
     x0_ = lx_ = x;
     y0_ = ly_ = y;
     last_dx_sign_ = last_dy_sign_ = 0;
@@ -55,16 +54,7 @@ TouchGesture TouchGestureTracker::Poll(uint32_t now) {
         long_fired_ = true;
         return TouchGesture::LongPress;
     }
-    if (pressed_ && long_fired_ && !hold_fired_ && HeldStillMs(now) >= kHoldMs) {
-        hold_fired_ = true;
-        return TouchGesture::Hold;
-    }
     return TouchGesture::None;
-}
-
-uint32_t TouchGestureTracker::HeldStillMs(uint32_t now) const {
-    if (!pressed_ || max_disp_ > kLongPressMaxDisp) return 0;
-    return now - t0_;
 }
 
 TouchGesture TouchGestureTracker::Release(int x, int y, uint32_t now) {

@@ -658,13 +658,6 @@ void PetController::HandleGesture(TouchGesture g, uint32_t now) {
         }
         case TouchGesture::Pet: ApplyStimulus(Stimulus::Pet, now); break;
         case TouchGesture::LongPress: ApplyStimulus(Stimulus::LongPress, now); break;
-        case TouchGesture::Hold: {  // held 5 s: settings
-            PlaySfx(Sound::Pop);
-            DisplayLockGuard lock(hal_.display);
-            UpdateHoldRing(0);
-            ui_.Show(Screen::Menu);
-            break;
-        }
         case TouchGesture::SwipeLeft: {  // right-to-left: the app gallery
             PlaySfx(Sound::Pop);
             DisplayLockGuard lock(hal_.display);
@@ -961,43 +954,13 @@ void PetController::TouchEventCb(lv_event_t* e) {
     } else if (code == LV_EVENT_PRESSING) {
         self->touch_.Move(p.x, p.y, now);
         g = self->touch_.Poll(now);
-        self->UpdateHoldRing(self->touch_.HeldStillMs(now));
         // The eyes follow the finger.
         int w = self->hal_.display->width(), h = self->hal_.display->height();
         eyes.LookAt((p.x - w / 2) / (w / 2.6f), (p.y - h / 2) / (h / 2.6f), 500);
     } else if (code == LV_EVENT_RELEASED) {
         g = self->touch_.Release(p.x, p.y, now);
-        self->UpdateHoldRing(0);
     }
     if (g != TouchGesture::None) self->Post({MsgKind::Gesture, static_cast<uint8_t>(g), 0});
-}
-
-// A ring around the screen edge fills up while the finger is held still, so it is clear
-// that keeping it there opens the settings.
-void PetController::UpdateHoldRing(uint32_t held_ms) {
-    constexpr uint32_t kShowAfterMs = 1200;
-    bool show = held_ms > kShowAfterMs && held_ms < TouchGestureTracker::kHoldMs;
-    if (!show) {
-        if (hold_ring_) lv_obj_add_flag(hold_ring_, LV_OBJ_FLAG_HIDDEN);
-        return;
-    }
-    if (!hold_ring_) {
-        hold_ring_ = lv_arc_create(lv_layer_top());
-        lv_obj_set_size(hold_ring_, hal_.display->width() - 8, hal_.display->height() - 8);
-        lv_obj_center(hold_ring_);
-        lv_obj_remove_style(hold_ring_, nullptr, LV_PART_KNOB);
-        lv_obj_remove_flag(hold_ring_, LV_OBJ_FLAG_CLICKABLE);
-        lv_arc_set_bg_angles(hold_ring_, 0, 360);
-        lv_arc_set_rotation(hold_ring_, 270);
-        lv_arc_set_range(hold_ring_, 0, 1000);
-        lv_obj_set_style_arc_opa(hold_ring_, LV_OPA_TRANSP, LV_PART_MAIN);
-        lv_obj_set_style_arc_width(hold_ring_, 10, LV_PART_INDICATOR);
-        lv_obj_set_style_arc_rounded(hold_ring_, true, LV_PART_INDICATOR);
-    }
-    lv_obj_set_style_arc_color(hold_ring_, lv_color_hex(themes_[theme_index_].eye), LV_PART_INDICATOR);
-    lv_arc_set_value(hold_ring_, static_cast<int>((held_ms - kShowAfterMs) * 1000 /
-                                                  (TouchGestureTracker::kHoldMs - kShowAfterMs)));
-    lv_obj_remove_flag(hold_ring_, LV_OBJ_FLAG_HIDDEN);
 }
 
 // ------------------------------------------------------------------ main loop
@@ -1329,7 +1292,6 @@ void PetController::DebugEvent(const std::string& name) {
         {"swipeup", MsgKind::Gesture, (uint8_t)TouchGesture::SwipeUp},
         {"swipeleft", MsgKind::Gesture, (uint8_t)TouchGesture::SwipeLeft},
         {"swiperight", MsgKind::Gesture, (uint8_t)TouchGesture::SwipeRight},
-        {"hold", MsgKind::Gesture, (uint8_t)TouchGesture::Hold},
         {"doubletap", MsgKind::Gesture, (uint8_t)TouchGesture::DoubleTap},
         {"shake", MsgKind::Motion, (uint8_t)MotionEvent::Shake},
         {"knock", MsgKind::Motion, (uint8_t)MotionEvent::Knock},

@@ -157,7 +157,6 @@ private:
     void CheckAlarm(uint32_t now);
     void EnterWifiConfigNow();
     void HandleGesture(TouchGesture g, uint32_t now);
-    void UpdateHoldRing(uint32_t held_ms);  // LVGL context
     void HandleMotion(MotionEvent e, uint32_t now);
     void ApplyStimulus(Stimulus s, uint32_t now);
     void EverySecond(uint32_t now);
@@ -175,8 +174,7 @@ private:
     QueueHandle_t sfx_queue_ = nullptr;  // sounds play on their own task so the pet never stalls
     Expression last_base_ = Expression::Neutral;
     uint32_t next_quirk_ = 0;
-    uint32_t auto_clock_until_ = 0;
-    lv_obj_t* hold_ring_ = nullptr;  // fills up while holding for the settings  // the face peeks at the clock now and then
+    uint32_t auto_clock_until_ = 0;  // the face peeks at the clock now and then
     DailyAlarm alarm_;
     std::atomic<uint32_t> ringing_until_{0};
     std::atomic<uint32_t> snooze_at_{0};
