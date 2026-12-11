@@ -24,11 +24,6 @@
     const [r, g, b] = rgb(hex);
     return a === undefined ? `rgb(${r},${g},${b})` : `rgba(${r},${g},${b},${a})`;
   }
-  // lv_color_darken: mix towards black by lvl/255.
-  function darken(hex, lvl) {
-    const [r, g, b] = rgb(hex), k = (255 - lvl) / 255;
-    return ((r * k) << 16) | ((g * k) << 8) | (b * k);
-  }
   function rr(x, y, w, h, r) {
     r = Math.max(0, Math.min(r, w / 2, h / 2));
     ctx.beginPath();
@@ -50,77 +45,33 @@
   function say(msg) { if (live) live.textContent = msg; }
 
   // ------------------------------------------------------------------ themes (core/themes.cc)
-  const THEMES = [
-    { name: "aqua", eye: 0x35e6ff, accent: 0xff5fa2, size: 1.0, round: 1.0 },
-    { name: "sunny", eye: 0xffc93c, accent: 0xff6b6b, size: 1.0, round: 1.0 },
-    { name: "mint", eye: 0x5cffb0, accent: 0xff7ac8, size: 0.95, round: 1.0 },
-    { name: "ember", eye: 0xff6b3d, accent: 0xffd23f, size: 1.05, round: 0.6 },
-    { name: "snow", eye: 0xf2f4ff, accent: 0xff8fb8, size: 1.0, round: 1.0 },
-    { name: "robo", eye: 0x7cff4f, accent: 0xff4f7c, size: 1.1, round: 0.3 },
-    { name: "pink", eye: 0xff9acd, accent: 0xff3d8b, size: 1.0, round: 1.0, ribbon: true },
-  ];
-
-  // ------------------------------------------------------------------ faces (core/expressions.cc)
-  const S = (w, h, radius, top, tilt, bottom, dy) => ({ w, h, radius, top, tilt, bottom, dy });
-  const M = (w, curve, open, wave, tilt, cat) => ({ w, curve, open: open || 0, wave: wave || 0, tilt: tilt || 0, cat: !!cat });
-  const N = S(1, 1, 0.45, 0, 0, 0, 0);
-  function face(l, r, o) {
-    return Object.assign({ left: l, right: r || l, accent: false, glint: true, motion: "", gx: 0, gy: 0,
-      saccades: true, blink: true, glyph: "", blush: false, tears: false, mouth: M(0.8, 0.15) }, o || {});
-  }
-  const FACES = {
-    neutral: face(N, null, { mouth: M(0.75, 0.15) }),
-    happy: face(S(1.05, 0.95, 0.5, 0, 0, 0.45, -0.05), null, { mouth: M(1, 0.7) }),
-    joy: face(S(1.1, 0.9, 0.5, 0, 0, 0.62, -0.08), null, { motion: "bounce", mouth: M(1, 0.9, 0.6) }),
-    sad: face(S(0.95, 0.85, 0.45, 0.35, -18, 0, 0.12), null, { gy: 0.5, mouth: M(0.8, -0.6) }),
-    angry: face(S(1, 0.85, 0.35, 0.42, 22, 0.08, 0.02), null, { mouth: M(0.9, -0.5, 0, 0.25) }),
-    surprised: face(S(1.12, 1.2, 0.5, 0, 0, 0, -0.06), null, { saccades: false, mouth: M(0.45, -0.1, 0.7) }),
-    sleepy: face(S(1, 0.9, 0.45, 0.55, -4, 0.05, 0.08), null, { glint: false, motion: "float", mouth: M(0.5, 0) }),
-    asleep: face(S(1.05, 0.9, 0.5, 0.93, 0, 0, 0.15), null, { glint: false, saccades: false, blink: false, motion: "float", mouth: M(0.3, -0.1, 0.3) }),
-    love: face(S(1.1, 1, 0.5, 0, 0, 0.5, -0.04), null, { accent: true, motion: "bounce", mouth: M(0.8, 0.6, 0, 0, 0, true) }),
-    dizzy: face(S(0.8, 0.8, 0.5, 0, 0, 0, 0), null, { motion: "spin", saccades: false, glint: false, mouth: M(1, 0, 0, 1) }),
-    confused: face(S(0.9, 0.8, 0.45, 0.25, 10, 0, 0.05), S(1.08, 1.12, 0.5, 0, 0, 0, -0.08), { mouth: M(0.7, -0.2, 0, 0.5, -0.4) }),
-    thinking: face(S(0.95, 0.9, 0.45, 0.2, -6, 0.1, 0), null, { gx: 0.7, gy: -0.6, saccades: false, mouth: M(0.45, -0.1, 0, 0, 0.5) }),
-    wink: face(S(1.05, 0.95, 0.5, 0, 0, 0.45, -0.05), S(1.05, 0.9, 0.5, 0.55, 0, 0.45, 0), { blink: false, mouth: M(0.8, 0.7, 0, 0, 0, true) }),
-    scared: face(S(0.8, 1.1, 0.5, 0.1, -10, 0, 0), null, { motion: "shiver", mouth: M(0.9, -0.3, 0, 0.8) }),
-    bored: face(S(1.05, 0.8, 0.4, 0.5, 0, 0.12, 0.05), null, { glint: false, mouth: M(0.7, -0.05) }),
-    laugh: face(S(1, 0.9, 0.5, 0, 0, 0, -0.05), null, { glyph: "chevron", motion: "bounce", saccades: false, blink: false, mouth: M(1.05, 1, 0.9) }),
-    starstruck: face(S(1.1, 1, 0.5, 0, 0, 0, -0.04), null, { glyph: "star", accent: true, motion: "bounce", blink: false, mouth: M(0.9, 0.8, 0.6) }),
-    heart_eyes: face(S(1.1, 1, 0.5, 0, 0, 0, -0.04), null, { glyph: "heart", accent: true, motion: "float", blink: false, blush: true, mouth: M(0.8, 0.7, 0, 0, 0, true) }),
-    knocked_out: face(S(0.9, 0.9, 0.5, 0, 0, 0, 0), null, { glyph: "cross", saccades: false, blink: false, motion: "float", mouth: M(0.9, -0.2, 0, 0.7) }),
-    vortex: face(N, null, { glyph: "spiral", saccades: false, blink: false, mouth: M(1, 0, 0, 1) }),
-    smug: face(S(1.05, 0.85, 0.45, 0.45, 0, 0.12, 0.02), S(1.05, 0.85, 0.45, 0.4, -6, 0.12, 0.02), { gx: -0.6, mouth: M(0.6, 0.4, 0, 0, 0.7) }),
-    shy: face(S(0.95, 0.9, 0.5, 0.1, -4, 0.35, 0.05), null, { gx: -0.5, gy: 0.6, blush: true, mouth: M(0.4, 0.4) }),
-    cry: face(S(0.95, 0.85, 0.45, 0.35, -20, 0.1, 0.1), null, { gy: 0.3, tears: true, mouth: M(0.8, -0.7, 0, 0.6) }),
-    annoyed: face(S(1.05, 0.75, 0.4, 0.48, 0, 0.18, 0.03), null, { saccades: false, glint: false, mouth: M(0.7, -0.1) }),
-    mischief: face(S(1, 0.85, 0.4, 0.3, 14, 0.3, 0), null, { gx: 0.5, mouth: M(0.9, 0.8, 0, 0, 0.35) }),
-    yawn: face(S(1, 0.85, 0.45, 0.6, -4, 0.25, 0.06), null, { blink: false, saccades: false, glint: false, mouth: M(0.6, -0.05, 1) }),
-  };
-  const lerpShape = (a, b, t) => { const o = {}; for (const k in b) o[k] = a[k] + (b[k] - a[k]) * t; return o; };
-  const lerpMouth = (a, b, t) => ({ w: a.w + (b.w - a.w) * t, curve: a.curve + (b.curve - a.curve) * t,
-    open: a.open + (b.open - a.open) * t, wave: a.wave + (b.wave - a.wave) * t, tilt: a.tilt + (b.tilt - a.tilt) * t,
-    cat: t < 0.5 ? a.cat : b.cat });
+  // The built-in themes, plus a face from the editor: try.html?t=<theme code>.
+  const DT = window.DeskTheme, DF = window.DeskFace;
+  const THEMES = DT.BUILTINS.map((t) => Object.assign({}, t));
+  let startTheme = 3;  // ember, like the photos
+  try {
+    const custom = DT.fromUrlPart(location.search);
+    if (custom) {
+      const i = THEMES.findIndex((t) => t.name === custom.name);
+      if (i >= 0) THEMES[i] = custom; else THEMES.push(custom);
+      startTheme = i >= 0 ? i : THEMES.length - 1;
+    }
+  } catch (e) { /* no URL: built-ins only */ }
 
   // ------------------------------------------------------------------ state
   const st = {
     screen: "eyes",
-    theme: 3,  // ember, like the photos
+    theme: startTheme,
     brightness: 80, volume: 60, sound: true, mouth: true,
     sleepMin: 3, napMin: 5, tz: -new Date().getTimezoneOffset(), clockShift: 0,
     alarmOn: false, alarmH: 7, alarmM: 0,
     clockFrom: "eyes",
   };
-  const eyes = {
-    base: "neutral", shown: "neutral", reactUntil: 0,
-    l: Object.assign({}, N), r: Object.assign({}, N), m: M(0.75, 0.15),
-    gx: 0, gy: 0, tx: 0, ty: 0, holdUntil: 0, nextSaccade: 0,
-    blinking: false, blinkStart: 0, nextBlink: now() + 2500, dbl: false, time: 0,
-    talk: 0,
-  };
+  const eyes = DF.createEyes(now());
   let lastTouch = now(), happiness = 0.3, tapWindow = 0, taps = 0, variant = 0;
 
-  function react(expr, ms) { eyes.shown = expr; eyes.reactUntil = now() + ms; }
-  function lookAt(x, y, ms) { eyes.tx = x; eyes.ty = y; eyes.holdUntil = now() + ms; }
+  function react(expr, ms) { DF.react(eyes, expr, ms, now()); }
+  function lookAt(x, y, ms) { DF.lookAt(eyes, x, y, ms, now()); }
 
   // ------------------------------------------------------------------ sound (core/sfx.cc, simplified)
   let audio = null, master = null;
@@ -159,227 +110,9 @@
   };
   const sfx = (name) => SFX[name] && SFX[name]();
 
-  // ------------------------------------------------------------------ face rendering (eye_renderer.cc)
+  // ------------------------------------------------------------------ face rendering (deskface.js)
   function theme() { return THEMES[st.theme]; }
-
-  function drawEye(s, mirror, cx, cy, extraH, glint, col, sz, roundness) {
-    const w = Math.max(8, 118 * sz * s.w), h = Math.max(6, 150 * sz * s.h * extraH);
-    const x0 = cx - w / 2, y0 = cy + s.dy * 150 * sz - h / 2;
-    const rf = clamp(s.radius * roundness, 0, 0.5);
-    ctx.save();
-    rr(x0, y0, w, h, Math.min(w, h) * rf);
-    ctx.clip();
-    if (h > 24) {
-      const sx = Math.max(3, w * 0.11), sy = Math.max(3, h * 0.1);
-      ctx.fillStyle = css(darken(col, 120)); ctx.fillRect(x0, y0, w, h);
-      const mw = w - sx / 2, mh = h - sy / 2, lw = w - sx, lh = h - sy;
-      rr(x0, y0, mw, mh, Math.min(mw, mh) * rf); ctx.fillStyle = css(darken(col, 60)); ctx.fill();
-      rr(x0, y0, lw, lh, Math.min(lw, lh) * rf); ctx.fillStyle = css(col); ctx.fill();
-    } else {
-      ctx.fillStyle = css(col); ctx.fillRect(x0, y0, w, h);
-    }
-    if (glint && h > 40) {
-      const g = Math.max(6, w * 0.16);
-      circle(x0 + w * 0.2 + g / 2, y0 + h * 0.14 + g / 2, g / 2);
-      ctx.fillStyle = "rgba(255,255,255,0.9)"; ctx.fill();
-    }
-    ctx.fillStyle = "#000";
-    if (s.top > 0.01 || Math.abs(s.tilt) > 0.5) {
-      const lw = w * 2, lh = h + 8;
-      ctx.save();
-      ctx.translate(x0 + w / 2, y0 + s.top * h);
-      ctx.rotate(((mirror ? -s.tilt : s.tilt) * Math.PI) / 180);
-      ctx.fillRect(-lw / 2, -lh, lw, lh);
-      ctx.restore();
-    }
-    if (s.bottom > 0.01) {
-      const bw = w * 1.5, bh = h * 1.2;
-      ctx.beginPath();
-      ctx.ellipse(x0 + w / 2, y0 + h * (1 - s.bottom) + bh / 2, bw / 2, bh / 2, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-    return { w: 118 * sz * s.w, h: 150 * sz * s.h };
-  }
-
-  function drawGlyph(kind, mirror, cx, cy, scale, col, sz) {
-    const R = 56 * sz * scale, t = eyes.time;
-    const pulse = 1 + 0.07 * Math.sin(t * 8);
-    let stroke = Math.max(6, 13 * sz);
-    const p = [];
-    if (kind === "spiral") {
-      const rot = t * 9, rMax = R * (1 + 0.06 * Math.sin(t * 5));
-      for (let i = 0; i < 64; i++) {
-        const u = i / 63, th = u * 2.6 * 2 * Math.PI + rot, r = rMax * (0.06 + 0.94 * u);
-        p.push([r * Math.cos(th), r * Math.sin(th)]);
-      }
-      stroke = Math.max(5, 10 * sz);
-    } else if (kind === "chevron") {
-      const s = mirror ? -1 : 1;
-      p.push([-0.5 * R * s, -0.55 * R], [0.5 * R * s, 0], [-0.5 * R * s, 0.55 * R]);
-      stroke = Math.max(7, 16 * sz);
-    } else if (kind === "star") {
-      const r0 = R * pulse, spin = Math.sin(t * 3) * 0.15;
-      for (let i = 0; i <= 10; i++) {
-        const a = -Math.PI / 2 + spin + (i * Math.PI) / 5, r = i % 2 ? r0 * 0.45 : r0;
-        p.push([r * Math.cos(a), r * Math.sin(a)]);
-      }
-    } else if (kind === "heart") {
-      const k = (R * pulse) / 17;
-      for (let i = 0; i <= 40; i++) {
-        const a = (2 * Math.PI * i) / 40;
-        const x = 16 * Math.pow(Math.sin(a), 3);
-        const y = -(13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a));
-        p.push([x * k, (y + 2) * k]);
-      }
-    } else if (kind === "cross") {
-      const a = 0.5 * R;
-      p.push([-a, -a], [a, a], [0, 0], [a, -a], [-a, a]);
-      stroke = Math.max(7, 15 * sz);
-    }
-    ctx.beginPath();
-    p.forEach(([x, y], i) => (i ? ctx.lineTo(cx + x, cy + y) : ctx.moveTo(cx + x, cy + y)));
-    ctx.strokeStyle = css(col); ctx.lineWidth = stroke; ctx.lineJoin = "round"; ctx.lineCap = "round";
-    ctx.stroke();
-  }
-
-  function drawMouth(m, cx, cy, col, sz) {
-    const a = 42 * sz * m.w;
-    if (m.open > 0.08) {
-      const oh = Math.max(6, 60 * sz * m.open);
-      ctx.fillStyle = css(darken(col, 60));
-      if (m.curve > 0.05) {  // "D" grin: the lower half of an ellipse
-        ctx.save();
-        ctx.beginPath(); ctx.rect(cx - a, cy - oh / 3, 2 * a, oh); ctx.clip();
-        ctx.beginPath(); ctx.ellipse(cx, cy - oh / 3, a, oh, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.restore();
-      } else {               // "O"
-        const bw = Math.max((oh * 3) / 4, 1.4 * a);
-        ctx.beginPath(); ctx.ellipse(cx, cy, bw / 2, oh / 2, 0, 0, Math.PI * 2); ctx.fill();
-      }
-      return;
-    }
-    const k = 26 * sz;
-    ctx.beginPath();
-    for (let i = 0; i < 25; i++) {
-      const u = -1 + (2 * i) / 24;
-      let y = m.curve * k * (1 - u * u);
-      if (m.cat) { const v = 2 * Math.abs(u) - 1; y = 0.45 * k * (1 - v * v) * (m.curve >= 0 ? 1 : -1); }
-      y += m.wave * 7 * sz * Math.sin(u * 3 * Math.PI + eyes.time * 8);
-      y -= m.tilt * 12 * sz * u;
-      i ? ctx.lineTo(cx + a * u, cy + y) : ctx.moveTo(cx + a * u, cy + y);
-    }
-    ctx.strokeStyle = css(col); ctx.lineWidth = Math.max(5, 10 * sz); ctx.lineCap = "round"; ctx.lineJoin = "round";
-    ctx.stroke();
-  }
-
-  function drawRibbon(cx, cy, col) {
-    // A bow over the right eye, lit from the top left.
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate((16 * Math.PI) / 180);
-    const lit = css(col), mid = css(darken(col, 45)), dark = css(darken(col, 100));
-    const tri = (pts, c) => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.fillStyle = c; ctx.fill(); };
-    tri([[-8, 0], [-80, -46], [-74, 44]], lit);
-    tri([[-8, 0], [-74, 44], [-46, 14]], dark);
-    tri([[8, 0], [80, -46], [74, 44]], mid);
-    tri([[8, 0], [74, 44], [46, 14]], dark);
-    circle(0, 0, 18); ctx.fillStyle = lit; ctx.fill();
-    circle(5, 5, 9); ctx.fillStyle = mid; ctx.fill();
-    ctx.restore();
-  }
-
-  function drawFace(dt) {
-    const t0 = now();
-    eyes.time += dt;
-    if (eyes.reactUntil && t0 >= eyes.reactUntil) { eyes.reactUntil = 0; eyes.shown = eyes.base; }
-    const f = FACES[eyes.shown] || FACES.neutral;
-    const k = approach(dt, 14);
-    eyes.l = lerpShape(eyes.l, f.left, k);
-    eyes.r = lerpShape(eyes.r, f.right, k);
-    eyes.m = lerpMouth(eyes.m, f.mouth, k);
-
-    if (t0 < eyes.holdUntil) { /* LookAt */ }
-    else if (f.gx || f.gy) { eyes.tx = f.gx; eyes.ty = f.gy; }
-    else if (!f.saccades) { eyes.tx = eyes.ty = 0; }
-    else if (t0 >= eyes.nextSaccade) {
-      const centre = rand() < 0.3;
-      eyes.tx = centre ? 0 : (rand() - 0.5) * 1.5;
-      eyes.ty = centre ? 0 : (rand() - 0.5) * 1.0;
-      eyes.nextSaccade = t0 + 900 + rand() * 2600;
-    }
-    const gk = approach(dt, 20);
-    eyes.gx += (eyes.tx - eyes.gx) * gk;
-    eyes.gy += (eyes.ty - eyes.gy) * gk;
-
-    let closed = 0;
-    if (f.blink) {
-      if (!eyes.blinking && t0 >= eyes.nextBlink) { eyes.blinking = true; eyes.blinkStart = t0; }
-      if (eyes.blinking) {
-        const e = t0 - eyes.blinkStart;
-        if (e < 0) closed = 0;
-        else if (e < 150) closed = Math.sin((Math.PI * e) / 150);
-        else if (!eyes.dbl && rand() < 0.18) { eyes.dbl = true; eyes.blinkStart = t0 + 60; }
-        else { eyes.blinking = false; eyes.dbl = false; eyes.nextBlink = t0 + 2000 + rand() * 4000; }
-      }
-    } else eyes.blinking = false;
-    const extraH = (1 - 0.92 * closed) * (1 + 0.02 * Math.sin(eyes.time * 2.2));
-
-    let ldx = 0, ldy = 0, rdx = 0, rdy = 0;
-    const tt = eyes.time;
-    if (!reduced) {
-      if (f.motion === "bounce") ldy = rdy = -Math.abs(Math.sin(tt * 7)) * 10;
-      else if (f.motion === "shiver") { ldx = rdx = (rand() - 0.5) * 6; ldy = rdy = (rand() - 0.5) * 6; }
-      else if (f.motion === "spin") { ldx = Math.cos(tt * 6) * 16; ldy = Math.sin(tt * 6) * 16; rdx = -ldx; rdy = -ldy; }
-      else if (f.motion === "float") ldy = rdy = Math.sin(tt * 1.6) * 6;
-    }
-    // Speaking: the eyes lift and stretch a little with the voice.
-    const lift = eyes.talk * 8, stretch = eyes.talk * 0.06, rock = eyes.talk > 0 ? Math.sin(tt * 3) * 3 : 0;
-    const mdx = (ldx + rdx) / 2, mdy = (ldy + rdy) / 2;
-    ldy += rock - lift; rdy += -rock - lift;
-
-    const th = theme(), sz = th.size;
-    const col = f.accent ? th.accent : th.eye;
-    const faceLift = st.mouth ? 24 * sz : 0;
-    const cx = C + eyes.gx * 58, cy = C - faceLift + eyes.gy * 42;
-    const spacing = 98 * sz;
-    const L = Object.assign({}, eyes.l), R = Object.assign({}, eyes.r);
-    L.w *= 1 - 0.07 * eyes.gx; R.w *= 1 + 0.07 * eyes.gx;
-    for (const e of [L, R]) { e.h *= 1 + stretch; e.w *= 1 - 0.5 * stretch; }
-
-    for (let side = 0; side < 2; side++) {
-      const s = side ? R : L;
-      const ex = cx + (side ? spacing + rdx : -spacing + ldx), ey = cy + (side ? rdy : ldy);
-      if (f.glyph) drawGlyph(f.glyph, side === 1, ex, ey, s.w, col, sz);
-      else drawEye(s, side === 1, ex, ey, extraH, f.glint, col, sz, th.round);
-      const w = 118 * sz * s.w, h = 150 * sz * s.h, ey2 = ey + s.dy * 150 * sz;
-      const outer = side ? 1 : -1;
-      if (f.blush) {
-        ctx.beginPath();
-        ctx.ellipse(ex + outer * w * 0.25, ey2 + h / 2 + 4 * sz + 11 * sz, 29 * sz, 11 * sz, 0, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(255,111,145,0.6)"; ctx.fill();
-      }
-      if (f.tears) {
-        const ph = (tt * 0.9 + (side ? 0.5 : 0)) % 1;
-        ctx.beginPath();
-        ctx.ellipse(ex + outer * w * 0.32, ey2 + h / 2 - 18 * sz + ph * ph * 110 * sz, 8 * sz, 11 * sz, 0, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(127,216,255,${0.9 * (1 - ph)})`; ctx.fill();
-      }
-    }
-    if (th.ribbon) drawRibbon(cx + spacing + 40 * sz, cy + rdy - 112 * sz, th.accent);
-    if (st.mouth) {
-      const m = Object.assign({}, eyes.m);
-      if (eyes.talk > 0) { m.open = Math.max(m.open, 0.9 * eyes.talk); m.wave = 0; m.cat = false; }
-      drawMouth(m, C + eyes.gx * 58 * 0.6 + mdx, C + 100 * sz + eyes.gy * 42 * 0.5 + mdy, col, sz);
-    }
-    if (eyes.shown === "asleep") {
-      const ph = (tt * 0.5) % 1;
-      ctx.globalAlpha = 1 - ph;
-      text("z", C + 70 + ph * 20, C - 120 - ph * 40, 34, css(th.eye), 700);
-      text("z", C + 98 + ph * 20, C - 150 - ph * 40, 24, css(th.eye), 700);
-      ctx.globalAlpha = 1;
-    }
-  }
+  function drawFace(dt) { DF.draw(ctx, theme(), eyes, dt, now(), { mouth: st.mouth, reduced }); }
 
   // ------------------------------------------------------------------ mood, idle and naps (mood.cc, simplified)
   // Time runs faster here: one minute of the bot's sleep settings is 10 s.
@@ -641,22 +374,7 @@
     });
     backArrow("eyes", false);
   }
-  function drawThemeIcon(t, cx, cy, d, worn) {
-    const k = (v) => (v * d) / 100;
-    circle(cx, cy, d / 2); ctx.fillStyle = css(0x1c1c1e); ctx.fill();
-    ctx.lineWidth = worn ? 5 : 2; ctx.strokeStyle = worn ? "#fff" : css(t.eye, 0.4);
-    circle(cx, cy, d / 2 - ctx.lineWidth / 2); ctx.stroke();
-    const ew = k(22 * t.size), eh = k(32 * t.size), r = Math.min(ew / 2, k(9 * t.round));
-    for (const side of [-1, 1]) {
-      deco(cx + side * k(18), cy - k(6), ew, eh, t.eye, r);
-      ctx.beginPath(); ctx.ellipse(cx + side * k(24), cy + k(20), k(7), k(3.5), 0, 0, Math.PI * 2);
-      ctx.fillStyle = css(t.accent, 0.5); ctx.fill();
-    }
-    if (t.ribbon) {
-      for (const x of [14, 28]) { ctx.beginPath(); ctx.ellipse(cx + k(x), cy - k(34), k(7), k(6), 0, 0, Math.PI * 2); ctx.fillStyle = css(t.accent); ctx.fill(); }
-      circle(cx + k(21), cy - k(34), k(3.5)); ctx.fill();
-    }
-  }
+  function drawThemeIcon(t, cx, cy, d, worn) { DF.drawIcon(ctx, t, cx, cy, d, worn); }
   function drawThemes() {
     const slots = honeycomb(THEMES.length, 116, 100, 225);
     slots.forEach((s, i) => {

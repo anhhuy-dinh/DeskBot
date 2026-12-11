@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Make a face for DeskBot</title>
+<meta name="description" content="Design your own DeskBot face: colours, eye shape, mouth and accessories. Share it as a link, or send it to your DeskBot over USB.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img class="brand-face" src="img/face-neutral.jpg" alt="" width="36" height="36"><span>DeskBot</span></a>
+    <nav class="site-nav" aria-label="Main"><ul><li><a href="index.html">Home</a></li><li><a href="try.html">Try it</a></li><li><a href="make.html" aria-current="page">Make a face</a></li><li><a href="install.html">Flash</a></li><li><a href="setup.html">Setup</a></li><li><a href="use.html">Use</a></li><li><a href="help.html">Help</a></li></ul></nav>
+  </div>
+</header>
+<main id="main" class="wrap sim-main">
+<div class="sim-intro">
+  <h1>Make a face.</h1>
+  <p class="lead">Pick colours, eyes, a mouth and a few accessories. Share it, or send it to your DeskBot.</p>
+</div>
+
+<div class="make-layout">
+  <div class="make-preview">
+    <canvas id="face-preview" class="sim-screen" width="466" height="466" role="img" aria-label="Preview of your face"></canvas>
+    <div class="make-exprs" role="group" aria-label="Preview a mood">
+      <button type="button" class="secondary" data-expr="neutral">Calm</button>
+      <button type="button" class="secondary" data-expr="happy">Happy</button>
+      <button type="button" class="secondary" data-expr="love">Love</button>
+      <button type="button" class="secondary" data-expr="surprised">Wow</button>
+      <button type="button" class="secondary" data-expr="angry">Grumpy</button>
+      <button type="button" class="secondary" data-expr="asleep">Asleep</button>
+    </div>
+  </div>
+
+  <form id="editor" class="make-controls" autocomplete="off" novalidate>
+    <section class="card">
+      <h2 class="legend">Name</h2>
+      <div class="field">
+        <input type="text" id="f-name" maxlength="16" spellcheck="false" autocapitalize="off" aria-describedby="name-hint">
+        <select id="f-start" aria-label="Start from a built-in theme"><option value="">Start from&hellip;</option></select>
+      </div>
+      <p class="hint" id="name-hint">Up to 16 letters, digits, spaces, <code>_</code> or <code>-</code>.</p>
+    </section>
+
+    <section class="card">
+      <h2 class="legend">Colours</h2>
+      <div class="make-colours">
+        <label>Eyes <input type="color" data-key="eye"></label>
+        <label>Accent <input type="color" data-key="accent"></label>
+        <label>Background <input type="color" data-key="bg"></label>
+      </div>
+      <p class="hint">Accent: love eyes, blush and accessories. A black background saves power.</p>
+    </section>
+
+    <section class="card">
+      <h2 class="legend">Eyes</h2>
+      <div class="make-sliders">
+        <label>Size <output data-for="size"></output><input type="range" data-key="size" data-div="100" min="60" max="130" step="5"></label>
+        <label>Width <output data-for="eye_w"></output><input type="range" data-key="eye_w" data-div="100" min="70" max="130" step="5"></label>
+        <label>Height <output data-for="eye_h"></output><input type="range" data-key="eye_h" data-div="100" min="70" max="130" step="5"></label>
+        <label>Roundness <output data-for="roundness"></output><input type="range" data-key="roundness" data-div="100" min="10" max="150" step="5"></label>
+        <label>Spacing <output data-for="spacing"></output><input type="range" data-key="spacing" data-div="1" min="70" max="130" step="2"></label>
+      </div>
+      <div class="make-checks">
+        <label><input type="checkbox" data-key="glint"> Shine</label>
+        <label><input type="checkbox" data-key="shading"> Shading</label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="legend">Mouth</h2>
+      <div class="make-seg" role="radiogroup" aria-label="Mouth style">
+        <label><input type="radio" name="mouth" value="line"> Smile</label>
+        <label><input type="radio" name="mouth" value="cat"> Cat</label>
+        <label><input type="radio" name="mouth" value="none"> None</label>
+      </div>
+      <div class="make-sliders">
+        <label>Thickness <output data-for="mouth_thickness"></output><input type="range" data-key="mouth_thickness" data-div="1" min="5" max="16" step="1"></label>
+        <label>Width <output data-for="mouth_width"></output><input type="range" data-key="mouth_width" data-div="100" min="60" max="140" step="5"></label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="legend">Accessories</h2>
+      <div class="make-chips" id="acc-chips" role="group" aria-label="Accessories"></div>
+      <p class="hint">Two or three look best.</p>
+    </section>
+
+    <section class="card">
+      <h2 class="legend">Share</h2>
+      <div class="actions">
+        <button type="button" id="copy-link">Copy share link</button>
+        <a class="btn secondary" id="try-link" href="try.html">Try it in the simulator</a>
+        <button type="button" id="download" class="secondary">Download for SD card</button>
+        <button type="button" id="reset" class="secondary">Start over</button>
+      </div>
+      <label for="f-code">Theme code</label>
+      <div class="field">
+        <input type="text" id="f-code" spellcheck="false" autocapitalize="off" aria-describedby="code-hint">
+        <button type="button" id="load-code" class="secondary toggle">Load</button>
+      </div>
+      <p class="hint" id="code-hint">Paste a code from a friend and press Load.</p>
+      <p id="share-result" class="result" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="card" aria-labelledby="bot-title">
+      <h2 class="legend" id="bot-title">Send to DeskBot</h2>
+      <p class="hint">Plug DeskBot into this computer with USB. Chrome or Edge.</p>
+      <div class="conn">
+        <button type="button" id="connect">Connect</button>
+        <button type="button" id="disconnect" class="secondary hidden">Disconnect</button>
+        <span><span id="conn-dot" class="dot" aria-hidden="true"></span> <span id="conn-text">Not connected</span></span>
+      </div>
+      <div class="actions">
+        <button type="button" id="send" disabled>Save on DeskBot</button>
+        <button type="button" id="preview-bot" class="secondary" disabled>Just show it</button>
+      </div>
+      <p id="bot-result" class="result" role="status" aria-live="polite"></p>
+      <p id="unsupported" class="result bad hidden">This browser can&rsquo;t talk to DeskBot. Use Chrome or Edge on a computer, or download the file for the SD card.</p>
+      <h3>On your DeskBot</h3>
+      <ul id="bot-faces" class="make-bot-faces"><li class="muted">Connect to see the faces saved on it (up to 8).</li></ul>
+    </section>
+  </form>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Free and open source (MIT) &middot; <a href="https://github.com/anhhuy-dinh/DeskBot">GitHub</a></p>
+    <p>Not affiliated with Waveshare, Espressif, Meta or Google.</p>
+  </div>
+</footer>
+<script src="theme_code.js" defer></script>
+<script src="deskface.js" defer></script>
+<script src="serial.js" defer></script>
+<script src="make.js" defer></script>
+</body>
+</html>
