@@ -652,17 +652,16 @@ void PetController::HandleGesture(TouchGesture g, uint32_t now) {
             ui_.Show(Screen::Menu);
             break;
         }
-        case TouchGesture::SwipeLeft: {  // right-to-left: next function (clock, dice, ...)
+        case TouchGesture::SwipeLeft: {  // right-to-left: the app gallery
             PlaySfx(Sound::Pop);
             DisplayLockGuard lock(hal_.display);
-            ui_.NextFunction();
+            ui_.Show(Screen::Apps);
             break;
         }
-        case TouchGesture::SwipeRight: {  // left-to-right: next theme
-            CycleTheme();
-            PlaySfx(Sound::Sparkle);
+        case TouchGesture::SwipeRight: {  // left-to-right: the theme gallery
+            PlaySfx(Sound::Pop);
             DisplayLockGuard lock(hal_.display);
-            hal_.display->eyes().React(Expression::Happy, 900);
+            ui_.Show(Screen::Themes);
             break;
         }
         case TouchGesture::SwipeUp:

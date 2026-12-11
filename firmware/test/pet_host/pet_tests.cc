@@ -9,6 +9,7 @@
 #include "expressions.h"
 #include "mood.h"
 #include "wifi_args.h"
+#include "honeycomb.h"
 #include "sfx.h"
 #include "alarm.h"
 #include "timer_clock.h"
@@ -263,6 +264,26 @@ static void TestNap() {
     CHECK(!IsNightHour(7, 22, 7) && !IsNightHour(12, 22, 7) && !IsNightHour(21, 22, 7));
     CHECK(IsNightHour(2, 1, 5) && !IsNightHour(5, 1, 5) && !IsNightHour(0, 1, 5));
     CHECK(!IsNightHour(3, 0, 0));
+}
+
+static void TestHoneycomb() {
+    CHECK(HoneycombLayout(0, 120, 104, 0).empty());
+    // 8 apps: 3-2-3, the middle row sits in the gaps; 7 themes: 2-3-2.
+    auto a = HoneycombLayout(8, 120, 104, 0);
+    CHECK(a.size() == 8);
+    CHECK(a[0].y < 0 && a[0].y == a[2].y && a[3].y == 0 && a[5].y == -a[0].y);
+    CHECK(a[0].x == -120 && a[1].x == 0 && a[3].x == -60 && a[4].x == 60);
+    auto t = HoneycombLayout(7, 120, 104, 0);
+    CHECK(t.size() == 7 && t[0].x == -60 && t[2].x == -120 && t[3].y == 0 && t[6].x == 60);
+    // On a 466 px round screen every icon stays inside the circle, edge icons a bit smaller.
+    for (int n = 1; n <= 8; ++n) {
+        for (const auto& s : HoneycombLayout(n, 120, 104, 225)) {
+            CHECK(std::hypot(s.x, s.y) + s.d / 2.0 <= 225.5);
+            CHECK(s.d >= 62 && s.d <= 104);
+        }
+    }
+    CHECK(HoneycombLayout(1, 120, 104, 225)[0].d == 104);
+    CHECK(HoneycombHeight(8, 120, 104) == 2 * 104 + 104);
 }
 
 static void TestWifiArgs() {
@@ -881,6 +902,7 @@ int main() {
     TestMood();
     TestNap();
     TestWifiArgs();
+    TestHoneycomb();
     TestTtsStream();
     TestPlayoutGate();
     TestSplitFirstSentence();

@@ -82,11 +82,19 @@ Web Serial works in desktop Chrome, Edge and Opera only (not Safari, Firefox or 
 | 👆👆 **Double-tap the eyes** | 🗣️ Talk to Muse (tap to send early, or to stop the voice) |
 | 🤚 **Stroke back and forth** | Petting: happy, shy, heart eyes |
 | ✋ **Hold 5 s** | ⚙️ Opens the settings (a ring fills while you hold) |
-| ⬅️ **Swipe left** | ▶️ Next function |
-| ➡️ **Swipe right** | 🎨 Next theme |
+| ⬅️ **Swipe left** | 📱 All apps, as round icons: tap one to open it |
+| ➡️ **Swipe right** | 🎨 All themes, as little faces: tap one to wear it |
+| ‹ **Arrow** | Back (or swipe right inside an app) |
 | 🔘 **BOOT button** | 🏠 Back to the face · hold it for Wi-Fi setup |
 
-**Functions** (swipe left): 🙂 Face → 🕒 Clock → ⏰ Alarm → ⏱️ Timer → 🍅 Pomodoro → 🎲 Dice → 🪙 Coin → ❌⭕ Tic-tac-toe
+**Apps** (swipe left): 🕒 Clock · ⏰ Alarm · ⏱️ Timer · 🍅 Pomodoro · 🎲 Dice · 🪙 Coin · ❌⭕ Tic-tac-toe · ⚙️ Settings
+
+<table>
+<tr>
+<td align="center"><img src="assets/screenshots/app-gallery.jpg" width="200"><br><sub>⬅️ swipe left: apps</sub></td>
+<td align="center"><img src="assets/screenshots/theme-gallery.jpg" width="200"><br><sub>➡️ swipe right: themes</sub></td>
+</tr>
+</table>
 
 | Motion | Reaction |
 |:---|:---|
@@ -120,7 +128,7 @@ Web Serial works in desktop Chrome, Edge and Opera only (not Safari, Firefox or 
 
 <img align="right" src="assets/screenshots/app-settings.jpg" width="150">
 
-Hold the face for **5 s** to open:
+Hold the face for **5 s**, or tap ⚙️ in the apps, to open:
 
 - 🎨 Theme · 🔆 Brightness · 🔊 Volume · 🔈 Sound
 - 🔄 Rotate (0 / 90 / 180 / 270°)

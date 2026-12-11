@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "mood.h"
 #include "tictactoe.h"
@@ -18,6 +19,8 @@ namespace pet {
 
 enum class Screen : uint8_t {
     Eyes, Menu, Clock, Dice, Coin, TicTacToe, SetTime, AlarmSet, Alarm, Timer, Pomodoro, Countdown,
+    Apps,    // swipe left on the face: round app icons in a honeycomb, tap one to open it
+    Themes,  // swipe right on the face: a little face per theme, tap one to wear it
 };
 
 const char* ScreenName(Screen s);
@@ -33,9 +36,6 @@ public:
     void SetAccent(uint32_t rgb);
     // Shake while the dice or coin is open rolls/flips it.
     bool HandleShake();
-    // Swipe left: face -> clock -> dice -> coin -> tic-tac-toe -> face. Returns false on
-    // settings pages (they ignore the swipe).
-    bool NextFunction();
     void RefreshMenu();
     // Text on the ringing screen ("Wake up!" for the alarm, "Time's up!" for the timer).
     void SetRingMessage(const char* text);
@@ -59,7 +59,12 @@ public:
 private:
     lv_obj_t* NewPage();
     lv_obj_t* AddButton(lv_obj_t* parent, const char* text, lv_event_cb_t cb, int w = 300, int h = 70);
-    lv_obj_t* AddBackButton(lv_obj_t* page);
+    // A plain arrow on the edge of the page that shows `target` ("<" on the left; ">" on the
+    // right for the theme gallery). Floats over scrolling pages.
+    lv_obj_t* AddBackButton(lv_obj_t* page, Screen target = Screen::Apps);
+    void BuildApps();
+    void BuildThemes();
+    void MarkCurrentTheme();
     void BuildMenu();
     void BuildClock();
     void BuildSetTime();
@@ -78,7 +83,6 @@ private:
     void StartClock(ClockOwner owner);
     void StopClock();
     void TogglePause();
-    static bool IsFunction(Screen s);
     void UpdateAlarmToggle();
     lv_obj_t* MakeRoller(lv_obj_t* parent, const char* options, int w, int x, int y, bool big);
     void LoadSetTime();
@@ -112,6 +116,10 @@ private:
     int width_ = 0, height_ = 0;
     uint32_t accent_ = 0x35E6FF;
     Screen current_ = Screen::Eyes;
+
+    lv_obj_t* apps_ = nullptr;
+    lv_obj_t* themes_ = nullptr;
+    std::vector<lv_obj_t*> theme_icons_;
 
     lv_obj_t* menu_ = nullptr;
     lv_obj_t* theme_btn_label_ = nullptr;

@@ -103,6 +103,8 @@ public:
     void RingNow() { ring_request_ = true; }
     void RequestWifiConfig();
     std::vector<std::string> ThemeNames() const;
+    // Built-in and SD-card themes, loaded once at start-up (read-only afterwards).
+    const std::vector<EyeTheme>& themes() const { return themes_; }
 
     // ---- used by the UI (LVGL context) ----
     void OnScreenChanged(Screen s);

@@ -12,11 +12,12 @@
 #include "pet_controller.h"
 #include "expressions.h"
 #include "themes.h"
+#include "honeycomb.h"
 
 namespace pet {
 namespace {
 
-const char* kScreenNames[] = {"eyes", "menu", "clock", "dice", "coin", "ttt", "settime", "alarmset", "alarm", "timer", "pomodoro", "countdown"};
+const char* kScreenNames[] = {"eyes", "menu", "clock", "dice", "coin", "ttt", "settime", "alarmset", "alarm", "timer", "pomodoro", "countdown", "apps", "themes"};
 constexpr int kScreenCount = sizeof(kScreenNames) / sizeof(kScreenNames[0]);
 constexpr int kFirstYear = 2025, kYearCount = 16;
 
@@ -52,6 +53,146 @@ void StyleButton(lv_obj_t* btn, uint32_t accent, lv_opa_t opa, int radius) {
     lv_obj_set_style_border_opa(btn, LV_OPA_60, 0);
 }
 
+// A non-clickable decoration inside an icon (taps go to the icon itself).
+lv_obj_t* Deco(lv_obj_t* parent, int w, int h, int x, int y, uint32_t color, int radius) {
+    lv_obj_t* o = Plain(parent);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(o, w, h);
+    lv_obj_align(o, LV_ALIGN_CENTER, x, y);
+    lv_obj_set_style_radius(o, radius, 0);
+    lv_obj_set_style_bg_color(o, lv_color_hex(color), 0);
+    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+    return o;
+}
+
+lv_obj_t* Ring(lv_obj_t* parent, int d, int x, int y, int width, uint32_t color) {
+    lv_obj_t* o = Deco(parent, d, d, x, y, color, LV_RADIUS_CIRCLE);
+    lv_obj_set_style_bg_opa(o, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(o, width, 0);
+    lv_obj_set_style_border_color(o, lv_color_hex(color), 0);
+    return o;
+}
+
+lv_obj_t* Glyph(lv_obj_t* parent, const char* text, const lv_font_t* font, uint32_t color, int x, int y) {
+    lv_obj_t* l = lv_label_create(parent);
+    lv_label_set_text(l, text);
+    lv_obj_set_style_text_font(l, font, 0);
+    lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
+    lv_obj_align(l, LV_ALIGN_CENTER, x, y);
+    return l;
+}
+
+// Round app icons, drawn from shapes (no bitmaps). `k` scales a 100 px design.
+enum class AppIcon : uint8_t { Clock, Alarm, Timer, Pomodoro, Dice, Coin, TicTacToe, Settings };
+
+struct AppEntry {
+    AppIcon icon;
+    Screen screen;
+    uint32_t bg;
+};
+
+constexpr AppEntry kApps[] = {
+    {AppIcon::Clock, Screen::Clock, 0xF2F2F7},       {AppIcon::Alarm, Screen::AlarmSet, 0xFF9F0A},
+    {AppIcon::Timer, Screen::Timer, 0x30D158},       {AppIcon::Pomodoro, Screen::Pomodoro, 0xFFE3D6},
+    {AppIcon::Dice, Screen::Dice, 0x0A84FF},         {AppIcon::Coin, Screen::Coin, 0xFFD60A},
+    {AppIcon::TicTacToe, Screen::TicTacToe, 0xBF5AF2}, {AppIcon::Settings, Screen::Menu, 0x8E8E93},
+};
+constexpr int kAppCount = sizeof(kApps) / sizeof(kApps[0]);
+
+void DrawAppIcon(lv_obj_t* icon, AppIcon kind, int d) {
+    auto k = [d](int v) { return v * d / 100; };
+    switch (kind) {
+        case AppIcon::Clock:  // white face, hands at three o'clock
+            Ring(icon, k(78), 0, 0, k(4), 0xD1D1D6);
+            Deco(icon, k(7), k(32), 0, -k(14), 0x1C1C1E, k(4));   // minute hand
+            Deco(icon, k(24), k(7), k(10), 0, 0x1C1C1E, k(4));    // hour hand
+            Deco(icon, k(3), k(30), 0, k(12), 0xFF3B30, k(2));    // second hand
+            Deco(icon, k(10), k(10), 0, 0, 0xFF3B30, LV_RADIUS_CIRCLE);
+            break;
+        case AppIcon::Alarm:
+            Glyph(icon, LV_SYMBOL_BELL, &lv_font_montserrat_48, 0xFFFFFF, 0, 0);
+            break;
+        case AppIcon::Timer:  // stopwatch
+            Ring(icon, k(56), 0, k(6), k(6), 0xFFFFFF);
+            Deco(icon, k(14), k(9), 0, -k(28), 0xFFFFFF, k(3));
+            Deco(icon, k(6), k(20), 0, -k(2), 0xFFFFFF, k(3));
+            break;
+        case AppIcon::Pomodoro:  // a tomato
+            Deco(icon, k(60), k(54), 0, k(6), 0xFF3B30, LV_RADIUS_CIRCLE);
+            Deco(icon, k(26), k(10), -k(9), -k(20), 0x34C759, LV_RADIUS_CIRCLE);
+            Deco(icon, k(26), k(10), k(9), -k(20), 0x34C759, LV_RADIUS_CIRCLE);
+            Deco(icon, k(6), k(14), 0, -k(26), 0x248A3D, k(3));
+            Deco(icon, k(10), k(14), -k(12), -k(2), 0xFF8A80, LV_RADIUS_CIRCLE);  // shine
+            break;
+        case AppIcon::Dice: {
+            lv_obj_t* die = Deco(icon, k(54), k(54), 0, 0, 0xFFFFFF, k(12));
+            const int pip[5][2] = {{-14, -14}, {14, -14}, {0, 0}, {-14, 14}, {14, 14}};
+            for (const auto& p : pip) Deco(die, k(11), k(11), k(p[0]), k(p[1]), 0x0A84FF, LV_RADIUS_CIRCLE);
+            break;
+        }
+        case AppIcon::Coin:
+            Ring(icon, k(66), 0, 0, k(5), 0xC79A00);
+            Glyph(icon, "1", &lv_font_montserrat_28, 0x9A7300, 0, 0);
+            break;
+        case AppIcon::TicTacToe: {
+            const int g = k(19);  // cell
+            for (int i : {-1, 1}) {
+                Deco(icon, k(5), 3 * g, i * g / 2, 0, 0xFFFFFF, k(3));
+                Deco(icon, 3 * g, k(5), 0, i * g / 2, 0xFFFFFF, k(3));
+            }
+            Glyph(icon, "X", &lv_font_montserrat_14, 0xFFFFFF, -g, -g);
+            Ring(icon, k(13), 0, 0, k(3), 0xFFFFFF);
+            Glyph(icon, "X", &lv_font_montserrat_14, 0xFFFFFF, g, g);
+            break;
+        }
+        case AppIcon::Settings:
+            Glyph(icon, LV_SYMBOL_SETTINGS, &lv_font_montserrat_48, 0xFFFFFF, 0, 0);
+            break;
+    }
+}
+
+// A little face per theme: its eye colour, size and roundness, a blush in its accent
+// colour, and its bow if it has one.
+void DrawThemeIcon(lv_obj_t* icon, const EyeTheme& t, int d) {
+    auto k = [d](float v) { return static_cast<int>(v * d / 100.0f); };
+    int ew = k(22 * t.size), eh = k(32 * t.size);
+    int radius = std::min(ew / 2, k(9 * t.roundness));
+    for (int side : {-1, 1}) {
+        Deco(icon, ew, eh, side * k(18), -k(6), t.eye, radius);
+        lv_obj_t* blush = Deco(icon, k(14), k(7), side * k(24), k(20), t.accent, LV_RADIUS_CIRCLE);
+        lv_obj_set_style_bg_opa(blush, LV_OPA_50, 0);
+    }
+    if (t.ribbon) {
+        Deco(icon, k(14), k(12), k(14), -k(34), t.accent, LV_RADIUS_CIRCLE);
+        Deco(icon, k(14), k(12), k(28), -k(34), t.accent, LV_RADIUS_CIRCLE);
+        Deco(icon, k(7), k(7), k(21), -k(34), t.accent, LV_RADIUS_CIRCLE);
+    }
+}
+
+// Slides a gallery's icons up into place, one after another.
+void PopIn(lv_obj_t* page) {
+    uint32_t n = lv_obj_get_child_count(page);
+    for (uint32_t i = 0; i < n; ++i) {
+        lv_obj_t* icon = lv_obj_get_child(page, i);
+        if (lv_obj_has_flag(icon, LV_OBJ_FLAG_FLOATING)) continue;  // the back arrow
+        lv_anim_t a;
+        lv_anim_init(&a);
+        lv_anim_set_var(&a, icon);
+        lv_anim_set_values(&a, 36, 0);
+        lv_anim_set_duration(&a, 260);
+        lv_anim_set_delay(&a, i * 25);
+        lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+        lv_anim_set_exec_cb(&a, [](void* obj, int32_t v) {
+            lv_obj_set_style_translate_y(static_cast<lv_obj_t*>(obj), v, 0);
+        });
+        lv_obj_set_style_translate_y(icon, 36, 0);
+        lv_anim_start(&a);
+    }
+}
+
+constexpr int kIconPitch = 116;  // centre to centre
+constexpr int kIconSize = 100;
+
 }  // namespace
 
 const char* ScreenName(Screen s) { return kScreenNames[static_cast<int>(s)]; }
@@ -81,11 +222,6 @@ void PetUi::Create(lv_obj_t* parent, int width, int height, PetController* contr
     }, 200, this);
 }
 
-bool PetUi::IsFunction(Screen s) {
-    return s == Screen::Eyes || s == Screen::Clock || s == Screen::AlarmSet || s == Screen::Timer || s == Screen::Pomodoro ||
-           s == Screen::Dice || s == Screen::Coin || s == Screen::TicTacToe;
-}
-
 void PetUi::SetRingMessage(const char* text) {
     ring_text_ = text;
     if (ring_msg_) lv_label_set_text(ring_msg_, text);
@@ -93,35 +229,23 @@ void PetUi::SetRingMessage(const char* text) {
 
 void PetUi::GestureCb(lv_event_t* e) {
     auto ui = From(e);
-    if (ui->current_ == Screen::Eyes) return;
     lv_indev_t* indev = lv_indev_active();
     if (!indev) return;
     lv_dir_t dir = lv_indev_get_gesture_dir(indev);
-    bool handled = false;
-    if (dir == LV_DIR_LEFT) {
-        handled = ui->NextFunction();
-        if (handled) ui->ctl_->PlaySfx(Sound::Pop);
-    } else if (dir == LV_DIR_RIGHT) {
-        if (IsFunction(ui->current_)) {
-            ui->ctl_->CycleTheme();
-            ui->ctl_->PlaySfx(Sound::Sparkle);
-            handled = true;
-        }
-    }
-    if (handled) lv_indev_wait_release(indev);  // no click on whatever the swipe started on
-}
-
-bool PetUi::NextFunction() {
-    static const Screen kOrder[] = {Screen::Eyes, Screen::Clock, Screen::AlarmSet, Screen::Timer, Screen::Pomodoro,
-                                    Screen::Dice, Screen::Coin, Screen::TicTacToe};
-    constexpr int n = sizeof(kOrder) / sizeof(kOrder[0]);
-    for (int i = 0; i < n; ++i) {
-        if (kOrder[i] == current_) {
-            Show(kOrder[(i + 1) % n]);
-            return true;
-        }
-    }
-    return false;
+    Screen cur = ui->current_;
+    Screen to = cur;
+    // The galleries slide back the way they came; an app swipes right back to the apps.
+    // Settings pages ignore swipes (their sliders and rollers move sideways).
+    if (cur == Screen::Apps && dir == LV_DIR_RIGHT) to = Screen::Eyes;
+    else if (cur == Screen::Themes && dir == LV_DIR_LEFT) to = Screen::Eyes;
+    else if (dir == LV_DIR_RIGHT &&
+             (cur == Screen::Clock || cur == Screen::AlarmSet || cur == Screen::Timer || cur == Screen::Pomodoro ||
+              cur == Screen::Dice || cur == Screen::Coin || cur == Screen::TicTacToe))
+        to = Screen::Apps;
+    if (to == cur) return;
+    ui->ctl_->PlaySfx(Sound::Pop);
+    ui->Show(to);
+    lv_indev_wait_release(indev);  // no click on whatever the swipe started on
 }
 
 void PetUi::SetAccent(uint32_t rgb) {
@@ -135,7 +259,8 @@ void PetUi::SetAccent(uint32_t rgb) {
         }
     }
     ttt_busy_ = false;
-    for (lv_obj_t** page : {&menu_, &clock_, &dice_, &coin_, &ttt_, &settime_, &alarmset_, &ring_, &timer_, &pomo_page_, &count_}) {
+    theme_icons_.clear();
+    for (lv_obj_t** page : {&apps_, &themes_, &menu_, &clock_, &dice_, &coin_, &ttt_, &settime_, &alarmset_, &ring_, &timer_, &pomo_page_, &count_}) {
         if (*page) {
             lv_obj_delete_async(*page);
             *page = nullptr;
@@ -166,14 +291,33 @@ lv_obj_t* PetUi::AddButton(lv_obj_t* parent, const char* text, lv_event_cb_t cb,
     return btn;
 }
 
-lv_obj_t* PetUi::AddBackButton(lv_obj_t* page) {
-    lv_obj_t* back = AddButton(page, "Back", [](lv_event_t* e) { From(e)->Show(Screen::Eyes); }, 150, 56);
-    lv_obj_align(back, LV_ALIGN_BOTTOM_MID, 0, -24);
+lv_obj_t* PetUi::AddBackButton(lv_obj_t* page, Screen target) {
+    // Just an arrow: "<" on the left edge, or ">" on the right for the theme gallery
+    // (it came in from the left, so the face is to the right).
+    bool right = page == themes_;
+    lv_obj_t* back = lv_button_create(page);
+    lv_obj_remove_style_all(back);
+    lv_obj_add_flag(back, LV_OBJ_FLAG_FLOATING);  // stays put on scrolling pages, out of flex
+    lv_obj_set_size(back, 58, 96);
+    lv_obj_align(back, right ? LV_ALIGN_RIGHT_MID : LV_ALIGN_LEFT_MID, right ? -6 : 6, 0);
+    lv_obj_set_style_text_color(back, lv_color_white(), 0);
+    lv_obj_set_style_text_opa(back, LV_OPA_80, 0);
+    lv_obj_set_style_text_opa(back, LV_OPA_40, LV_STATE_PRESSED);
+    lv_obj_t* arrow = lv_label_create(back);
+    lv_label_set_text(arrow, right ? LV_SYMBOL_RIGHT : LV_SYMBOL_LEFT);
+    lv_obj_set_style_text_font(arrow, &lv_font_montserrat_28, 0);
+    lv_obj_center(arrow);
+    lv_obj_set_user_data(back, reinterpret_cast<void*>(static_cast<intptr_t>(target)));
+    lv_obj_add_event_cb(back, [](lv_event_t* e) {
+        auto target = static_cast<Screen>(reinterpret_cast<intptr_t>(lv_obj_get_user_data(lv_event_get_current_target_obj(e))));
+        From(e)->ctl_->PlaySfx(Sound::Pop);
+        From(e)->Show(target);
+    }, LV_EVENT_CLICKED, this);
     return back;
 }
 
 void PetUi::Show(Screen s) {
-    lv_obj_t* pages[] = {menu_, clock_, dice_, coin_, ttt_, settime_, alarmset_, ring_, timer_, pomo_page_, count_};
+    lv_obj_t* pages[] = {apps_, themes_, menu_, clock_, dice_, coin_, ttt_, settime_, alarmset_, ring_, timer_, pomo_page_, count_};
     for (lv_obj_t* p : pages) {
         if (p) lv_obj_add_flag(p, LV_OBJ_FLAG_HIDDEN);
     }
@@ -181,6 +325,17 @@ void PetUi::Show(Screen s) {
     lv_obj_t* page = nullptr;
     switch (s) {
         case Screen::Eyes:
+            break;
+        case Screen::Apps:
+            if (!apps_) BuildApps();
+            PopIn(apps_);
+            page = apps_;
+            break;
+        case Screen::Themes:
+            if (!themes_) BuildThemes();
+            MarkCurrentTheme();
+            PopIn(themes_);
+            page = themes_;
             break;
         case Screen::Menu:
             if (!menu_) BuildMenu();
@@ -260,6 +415,101 @@ bool PetUi::HandleShake() {
     return false;
 }
 
+// ---------------------------------------------------------------- galleries
+
+namespace {
+
+// A gallery page: icons in a honeycomb, centred on a round screen. When there are too many
+// to fit (lots of SD-card themes) the page scrolls and the icons keep their full size.
+lv_obj_t* LayoutGallery(lv_obj_t* page, int count, int width, int height,
+                        const std::function<lv_obj_t*(int index, int d)>& make) {
+    int h = HoneycombHeight(count, kIconPitch, kIconSize);
+    bool scroll = h > height - 40;
+    int cy = scroll ? 60 + h / 2 : height / 2;
+    auto slots = HoneycombLayout(count, kIconPitch, kIconSize, scroll ? 0 : width / 2 - 8);
+    if (scroll) {
+        lv_obj_add_flag(page, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_scroll_dir(page, LV_DIR_VER);
+        lv_obj_set_scrollbar_mode(page, LV_SCROLLBAR_MODE_OFF);
+        lv_obj_set_style_pad_bottom(page, 60, 0);
+    }
+    for (int i = 0; i < count; ++i) {
+        const auto& sl = slots[i];
+        lv_obj_t* icon = make(i, sl.d);
+        lv_obj_set_pos(icon, width / 2 + sl.x - sl.d / 2, cy + sl.y - sl.d / 2);
+    }
+    return page;
+}
+
+lv_obj_t* RoundIcon(lv_obj_t* parent, int d, uint32_t bg) {
+    lv_obj_t* icon = Plain(parent);
+    lv_obj_add_flag(icon, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(icon, d, d);
+    lv_obj_set_style_radius(icon, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(icon, lv_color_hex(bg), 0);
+    lv_obj_set_style_bg_opa(icon, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_opa(icon, LV_OPA_60, LV_STATE_PRESSED);  // dims while pressed
+    return icon;
+}
+
+}  // namespace
+
+void PetUi::BuildApps() {
+    apps_ = NewPage();
+    LayoutGallery(apps_, kAppCount, width_, height_, [this](int i, int d) {
+        lv_obj_t* icon = RoundIcon(apps_, d, kApps[i].bg);
+        DrawAppIcon(icon, kApps[i].icon, d);
+        lv_obj_set_user_data(icon, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
+        lv_obj_add_event_cb(icon, [](lv_event_t* e) {
+            auto i = reinterpret_cast<intptr_t>(lv_obj_get_user_data(lv_event_get_current_target_obj(e)));
+            From(e)->ctl_->PlaySfx(Sound::Pop);
+            From(e)->Show(kApps[i].screen);
+        }, LV_EVENT_CLICKED, this);
+        return icon;
+    });
+    AddBackButton(apps_, Screen::Eyes);
+}
+
+void PetUi::BuildThemes() {
+    themes_ = NewPage();
+    theme_icons_.clear();
+    const auto& list = ctl_->themes();
+    LayoutGallery(themes_, static_cast<int>(list.size()), width_, height_, [this, &list](int i, int d) {
+        const EyeTheme& t = list[i];
+        lv_obj_t* icon = RoundIcon(themes_, d, t.bg != 0 ? t.bg : 0x1C1C1E);
+        lv_obj_set_style_border_color(icon, lv_color_hex(t.eye), 0);
+        DrawThemeIcon(icon, t, d);
+        lv_obj_set_user_data(icon, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
+        lv_obj_add_event_cb(icon, [](lv_event_t* e) {
+            auto ui = From(e);
+            auto i = reinterpret_cast<intptr_t>(lv_obj_get_user_data(lv_event_get_current_target_obj(e)));
+            const auto& themes = ui->ctl_->themes();
+            if (i < 0 || i >= static_cast<intptr_t>(themes.size())) return;
+            std::string name = themes[i].name;
+            // Back to the face first: changing the theme rebuilds every page (async).
+            ui->Show(Screen::Eyes);
+            ui->ctl_->SetThemeByName(name, true);
+            ui->ctl_->PlaySfx(Sound::Sparkle);
+            ui->ctl_->PostExpression(Expression::Happy, 900);
+        }, LV_EVENT_CLICKED, this);
+        theme_icons_.push_back(icon);
+        return icon;
+    });
+    AddBackButton(themes_, Screen::Eyes);
+}
+
+void PetUi::MarkCurrentTheme() {
+    // The theme being worn gets a white ring; the others a faint ring in their eye colour.
+    std::string current = ctl_->settings().theme;
+    const auto& list = ctl_->themes();
+    for (size_t i = 0; i < theme_icons_.size() && i < list.size(); ++i) {
+        bool on = list[i].name == current;
+        lv_obj_set_style_border_width(theme_icons_[i], on ? 5 : 2, 0);
+        lv_obj_set_style_border_color(theme_icons_[i], on ? lv_color_white() : lv_color_hex(list[i].eye), 0);
+        lv_obj_set_style_border_opa(theme_icons_[i], on ? LV_OPA_COVER : LV_OPA_40, 0);
+    }
+}
+
 // ---------------------------------------------------------------- menu
 
 void PetUi::BuildMenu() {
@@ -279,7 +529,7 @@ void PetUi::BuildMenu() {
     lv_obj_set_style_text_color(title, lv_color_hex(accent_), 0);
 
     theme_btn_label_ = lv_obj_get_child(AddButton(menu_, "Theme", [](lv_event_t* e) {
-        From(e)->ctl_->CycleTheme();
+        From(e)->Show(Screen::Themes);
     }), 0);
 
     auto add_slider = [this](const char* name, int value, lv_event_cb_t cb) {
@@ -348,7 +598,7 @@ void PetUi::BuildMenu() {
         }
     }), 0);
 #endif
-    AddButton(menu_, "Back to face", [](lv_event_t* e) { From(e)->Show(Screen::Eyes); });
+    AddBackButton(menu_);
 }
 
 void PetUi::RefreshMenu() {
@@ -401,6 +651,8 @@ void PetUi::BuildClock() {
     clock_batt_ = lv_label_create(clock_);
     lv_obj_set_style_text_font(clock_batt_, &lv_font_montserrat_28, 0);
     lv_obj_align(clock_batt_, LV_ALIGN_CENTER, 0, 120);
+
+    AddBackButton(clock_);
 
     clock_timer_ = lv_timer_create([](lv_timer_t* t) {
         static_cast<PetUi*>(lv_timer_get_user_data(t))->UpdateClock();
@@ -490,10 +742,9 @@ void PetUi::BuildSetTime() {
     roll_mon_ = roller("Jan\nFeb\nMar\nApr\nMay\nJun\nJul\nAug\nSep\nOct\nNov\nDec", 84, -18, 70, false);
     roll_year_ = roller(years.c_str(), 100, 92, 70, false);
 
-    lv_obj_t* save = AddButton(settime_, "Save", [](lv_event_t* e) { From(e)->SaveSetTime(); }, 130, 54);
-    lv_obj_align(save, LV_ALIGN_BOTTOM_MID, -72, -40);
-    lv_obj_t* back = AddButton(settime_, "Back", [](lv_event_t* e) { From(e)->Show(Screen::Menu); }, 130, 54);
-    lv_obj_align(back, LV_ALIGN_BOTTOM_MID, 72, -40);
+    lv_obj_t* save = AddButton(settime_, "Save", [](lv_event_t* e) { From(e)->SaveSetTime(); }, 150, 56);
+    lv_obj_align(save, LV_ALIGN_BOTTOM_MID, 0, -40);
+    AddBackButton(settime_, Screen::Menu);
 }
 
 void PetUi::LoadSetTime() {
@@ -574,9 +825,8 @@ void PetUi::BuildAlarmSet() {
         ui->ctl_->PlaySfx(Sound::Happy);
         ui->Show(Screen::Clock);  // the clock shows the bell and alarm time
     }, 130, 54);
-    lv_obj_align(save, LV_ALIGN_BOTTOM_MID, -72, -40);
-    lv_obj_t* back = AddButton(alarmset_, "Face", [](lv_event_t* e) { From(e)->Show(Screen::Eyes); }, 130, 54);
-    lv_obj_align(back, LV_ALIGN_BOTTOM_MID, 72, -40);
+    lv_obj_align(save, LV_ALIGN_BOTTOM_MID, 0, -40);
+    AddBackButton(alarmset_);
 }
 
 void PetUi::BuildAlarmRing() {
@@ -632,10 +882,10 @@ void PetUi::BuildTimer() {
     lv_obj_align(timer_time_, LV_ALIGN_CENTER, 0, -62);
 
     auto small = [this](const char* text, int x, lv_event_cb_t cb) {
-        lv_obj_t* b = AddButton(timer_, text, cb, 112, 54);
+        lv_obj_t* b = AddButton(timer_, text, cb, 104, 54);
         lv_obj_align(b, LV_ALIGN_CENTER, x, 18);
     };
-    small("+1 min", -118, [](lv_event_t* e) {
+    small("+1 min", -110, [](lv_event_t* e) {
         auto ui = From(e);
         ui->timer_clock_.AddMs(60000, lv_tick_get());
         ui->UpdateTimer();
@@ -645,7 +895,7 @@ void PetUi::BuildTimer() {
         ui->timer_clock_.AddMs(5 * 60000, lv_tick_get());
         ui->UpdateTimer();
     });
-    small("Reset", 118, [](lv_event_t* e) {
+    small("Reset", 110, [](lv_event_t* e) {
         auto ui = From(e);
         ui->timer_clock_.Reset();
         if (ui->owner_ == ClockOwner::Timer) ui->owner_ = ClockOwner::None;
@@ -664,6 +914,7 @@ void PetUi::BuildTimer() {
     }, 190, 62);
     lv_obj_align(start, LV_ALIGN_CENTER, 0, 100);
     timer_start_label_ = lv_obj_get_child(start, 0);
+    AddBackButton(timer_);
     UpdateTimer();
 }
 
@@ -737,6 +988,7 @@ void PetUi::BuildPomodoro() {
         ui->UpdatePomodoroPage(lv_tick_get());
     }, 110, 60);
     lv_obj_align(reset, LV_ALIGN_CENTER, 85, 105);
+    AddBackButton(pomo_page_);
 }
 
 void PetUi::UpdatePomodoroPage(uint32_t now) {
