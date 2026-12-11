@@ -23,8 +23,6 @@ Animated eyes · moods · motion reactions · talks with Muse · mini games · a
 
 No tools, no code: open **[anhhuy-dinh.github.io/DeskBot](https://anhhuy-dinh.github.io/DeskBot/)** in Chrome or Edge on a computer, plug in the board and click **Install**. The same site sets up Wi-Fi, your Muse token and your Gemini key over USB, with step-by-step guides.
 
-> 🚧 The site goes live once GitHub Pages is enabled for this repository. Until then, open `site/index.html` from a local web server, or build from source ([Quick start](#-quick-start)).
-
 | Step | What |
 |:---:|---|
 | 1️⃣ | **Flash** DeskBot from the browser ([ESP Web Tools](https://github.com/esphome/esp-web-tools)) |
@@ -332,6 +330,7 @@ flowchart LR
 - 🗣️ [Meta Muse gadget SDK](https://github.com/facebookincubator/muse-gadget-sdk): Muse pairing and chat components (Apache-2.0), see [`firmware/components/MUSE_NOTICE.md`](firmware/components/MUSE_NOTICE.md)
 - 🎙️ [Google Gemini API](https://ai.google.dev): text-to-speech for spoken replies (your own key)
 - 🌐 [ESP Web Tools](https://github.com/esphome/esp-web-tools): browser flashing on the install site (Apache-2.0, vendored in `site/vendor/`)
+- 🔤 [Manrope](https://github.com/googlefonts/manrope): the install site's font (SIL OFL 1.1, licence in `site/fonts/`)
 - 🖼️ [LVGL](https://lvgl.io): graphics
 - ⚙️ [ESP-IDF](https://github.com/espressif/esp-idf): SDK
 
